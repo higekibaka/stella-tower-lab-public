@@ -1,0 +1,43 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "stella-tower-lab"
+version = "4.0.0"
+description = "Conditioned Potential+Note Joint Value Network (v4), 0.55M Rollout Tiny-Net, F20 Exact Expectimax, and C++17 Native Engine for Stella Sora."
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.10"
+dependencies = [
+    "numpy>=1.24.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0.0",
+    "pyyaml>=6.0.0",
+]
+train = [
+    "torch>=2.1.0",
+]
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["stellalab*", "maa_dropin*"]
+
+[tool.setuptools.package-data]
+stellalab = [
+    "csrc/*.cpp",
+    "csrc/*.hpp",
+    "_vendor/stella/joint_current/*.json",
+]
+maa_dropin = [
+    "*.json",
+    "*.md",
+    "host_overlay/*.py",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"

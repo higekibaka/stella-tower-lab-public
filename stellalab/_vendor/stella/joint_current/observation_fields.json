@@ -1,0 +1,2003 @@
+{
+  "schema": "joint_current_public_observation_v1",
+  "version": 1,
+  "potential_rules": "state_space_v6_20261115_r4",
+  "note_rules": "note_state_v5_20261115_r3",
+  "scope_dimensions": {
+    "pure": 4096,
+    "joint": 12288,
+    "pure_global": 1024,
+    "pure_role": 1024,
+    "joint_notes": 8192
+  },
+  "channels": [
+    "value",
+    "available",
+    "missing",
+    "unknown"
+  ],
+  "states": {
+    "disabled": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "known_zero": [
+      0,
+      1,
+      0,
+      0
+    ],
+    "missing": [
+      0,
+      0,
+      1,
+      0
+    ],
+    "unknown": [
+      0,
+      0,
+      0,
+      1
+    ]
+  },
+  "activation": "Every field is disabled by default. Only enabled_fields can activate a field; its record must use a listed public evidence source. Configuration coordinates are explicit transition configuration, not per-episode observations.",
+  "layouts": {
+    "pure_global": {
+      "capacity_scalars": 256,
+      "used_scalars": 73
+    },
+    "pure_roles": {
+      "roles": 3,
+      "capacity_scalars_per_role": 256,
+      "used_scalars_per_role": 248
+    },
+    "joint_notes": {
+      "capacity_scalars": 2048,
+      "used_scalars": 1906
+    }
+  },
+  "stable_contract": "Never move or resize an existing ID/axis/offset. New compatible IDs consume unused slots; the four channels and scope widths stay fixed. Semantic/scaling changes require a new schema. Checkpoint binding includes this registry hash.",
+  "role_order": [
+    "main",
+    "auxiliary_1",
+    "auxiliary_2"
+  ],
+  "note_axis": "Seven generic note coordinates then current tower element pair and the other two rotated pairs, exactly joint_current.inputs.canonical_note_ids; protocol IDs, tower names and disc IDs are not numeric inputs.",
+  "associations": {
+    "potential.pool_order_joint_modes": "One mode index and one probability refer jointly to both stages and all three roles; don't independently permute modes across fields/roles. The optional mode block is not a replacement for complete history.",
+    "note.correlated_public_modes": "Each row is a joint public-posterior hypothesis across surprise, boss recovery, shared budget/locations and source/subpool type counts; no multiplication of unrelated marginals.",
+    "shop.generations": "The same chronological physical generation index binds shared shop context to all original shelf Sid identities/quantities. Re-reading a generation is not another row."
+  },
+  "active_target_count": {
+    "potential": 6,
+    "note": 9,
+    "total": 15
+  },
+  "fields": [
+    {
+      "id": "potential.pool_order_modes",
+      "storage": "pure_roles",
+      "offset": 0,
+      "shape": [
+        8,
+        2,
+        12
+      ],
+      "axes": [
+        "role",
+        "joint_mode",
+        "initial_or_current",
+        "rare_slots_3_then_common_slots_9"
+      ],
+      "default_enabled": false,
+      "sources": [
+        "public_posterior"
+      ],
+      "targets": [
+        "potential.U02"
+      ],
+      "meaning": "Eight joint public hypotheses; values are canonical catalogue positions 1..12, known empty slot=0. Same mode index spans every role and both stages; never substitute static ID order for server initial order.",
+      "scale": 12,
+      "association": "potential.pool_order_joint_modes",
+      "evidence": [
+        {
+          "path": "Background/StateSpace_Observation_Targets.md",
+          "lines": [
+            19,
+            19
+          ]
+        },
+        {
+          "path": "Background/StateSpace.md",
+          "lines": [
+            63,
+            74
+          ]
+        },
+        {
+          "path": "Background/StateSpace.md",
+          "lines": [
+            264,
+            268
+          ]
+        }
+      ]
+    },
+    {
+      "id": "potential.boundary_counts",
+      "storage": "pure_roles",
+      "offset": 192,
+      "shape": [
+        6
+      ],
+      "axes": [
+        "role",
+        "count_kind"
+      ],
+      "default_enabled": false,
+      "sources": [
+        "public_state",
+        "public_history"
+      ],
+      "targets": [
+        "potential.U03",
+        "potential.U04"
+      ],
+      "meaning": "Per role: learned kinds c, learned nonmax u, actual max F, max common F_C, nonmax rare U_R, unlearned total. Computed only from a complete public actual-level catalogue.",
+      "scale": [
+        12,
+        12,
+        12,
+        9,
+        3,
+        12
+      ],
+      "columns": [
+        "learned",
+        "learned_nonmax",
+        "max_level",
+        "max_common",
+        "nonmax_rare",
+        "unlearned_total"
+      ],
+      "evidence": [
+        {
+          "path": "Background/StateSpace_Observation_Targets.md",
+          "lines": [
+            20,
+            21
+          ]
+        },
+        {
+          "path": "Background/StateSpace.md",
+          "lines": [
+            364,
+            396
+          ]
+        }
+      ]
+    },
+    {
+      "id": "potential.old_offer_windows",
+      "storage": "pure_roles",
+      "offset": 198,
+      "shape": [
+        2,
+        12,
+        2
+      ],
+      "axes": [
+        "role",
+        "recent_generation_newest_first",
+        "canonical_potential",
+        "membership"
+      ],
+      "default_enabled": false,
+      "sources": [
+        "ui",
+        "protocol",
+        "public_history"
+      ],
+      "targets": [
+        "potential.U06"
+      ],
+      "meaning": "Two observed ordinary generations, each retaining the complete eligible old-ID pool and generated old-candidate membership. The second membership is never the player's selected action.",
+      "columns": [
+        "eligible_old",
+        "offered_old"
+      ],
+      "evidence": [
+        {
+          "path": "Background/StateSpace_Observation_Targets.md",
+          "lines": [
+            22,
+            22
+          ]
+        },
+        {
+          "path": "Background/StateSpace.md",
+          "lines": [
+            398,
+            411
+          ]
+        }
+      ]
+    },
+    {
+      "id": "potential.boundary_response",
+      "storage": "pure_roles",
+      "offset": 246,
+      "shape": [
+        2
+      ],
+      "axes": [
+        "role",
+        "response_kind"
+      ],
+      "default_enabled": false,
+      "sources": [
+        "ui",
+        "protocol"
+      ],
+      "targets": [
+        "potential.U03",
+        "potential.U04"
+      ],
+      "meaning": "An actually observed boundary response: returned candidate count and explicit completion without selection. An unobserved boundary is unknown, never a guessed short/empty response.",
+      "columns": [
+        "returned_candidate_count",
+        "completed_without_selection"
+      ],
+      "scale": [
+        3,
+        1
+      ],
+      "evidence": [
+        {
+          "path": "Background/StateSpace_Observation_Targets.md",
+          "lines": [
+            20,
+            21
+          ]
+        },
+        {
+          "path": "Background/StateSpace.md",
+          "lines": [
+            370,
+            372
+          ]
+        }
+      ]
+    },
+    {
+      "id": "potential.pool_mode_probability",
+      "storage": "pure_global",
+      "offset": 0,
+      "shape": [
+        8
+      ],
+      "axes": [
+        "joint_mode"
+      ],
+      "default_enabled": false,
+      "sources": [
+        "public_posterior"
+      ],
+      "targets": [
+        "potential.U02"
+      ],
+      "meaning": "Weights for the identical eight joint modes in potential.pool_order_modes. No independent per-role or per-pool mode choice, truncation or renormalization.",
+      "association": "potential.pool_order_joint_modes",
+      "evidence": [
+        {
+          "path": "Background/StateSpace.md",
+          "lines": [
+            31,
+            36
+          ]
+        },
+        {
+          "path": "Background/StateSpace.md",
+          "lines": [
+            264,
+            268
+          ]
+        }
+      ]
+    },
+    {
+      "id": "event.repeat_121_context",
+      "storage": "pure_global",
+      "offset": 8,
+      "shape": [
+        3
+      ],
+      "axes": [
+        "repeat_context"
+      ],
+      "default_enabled": false,
+      "sources": [
+        "public_history"
+      ],
+      "targets": [
+        "potential.P01"
+      ],
+      "meaning": "121 occurrence count, ordinary event generations since last 121, total ordinary event generations. Count actual generations once and retain missing opportunity history.",
+      "scale": [
+        8,
+        8,
+        8
+      ],
+      "columns": [
+        "occurrences_121",
+        "ordinary_opportunities_since_121",
+        "ordinary_opportunities_total"
+      ],
+      "evidence": [
+        {
+          "path": "Background/StateSpace_Observation_Targets.md",
+          "lines": [
+            36,
+            36
+          ]
+        }
+      ]
+    },
+    {
+      "id": "shop.generation_context",
+      "storage": "pure_global",
+      "offset": 11,
+      "shape": [
+        6,
+        9
+      ],
+      "axes": [
+        "chronological_distinct_shelf_generation",
+        "context"
+      ],
+      "default_enabled": false,
+      "sources": [
+        "ui",
+        "protocol",
+        "public_history"
+      ],
+      "targets": [
+        "potential.P03",
+        "note.U05"
+      ],
+      "meaning": "Up to four initial shelves plus two actual restocks. Complete original generated shelf counts, including goods later bought; current unsold stock cannot replace these counts.",
+      "columns": [
+        "shop_ordinal",
+        "cause_is_restock",
+        "restocks_before",
+        "ordinary_drinks",
+        "main_drinks",
+        "note_goods",
+        "large_note_goods",
+        "half_price_goods",
+        "generation_complete"
+      ],
+      "scale": [
+        4,
+        1,
+        2,
+        4,
+        2,
+        6,
+        1,
+        2,
+        1
+      ],
+      "evidence": [
+        {
+          "path": "Background/StateSpace_Observation_Targets.md",
+          "lines": [
+            37,
+            37
+          ]
+        },
+        {
+          "path": "Background/NoteStateSpace_Observation_Targets.md",
+          "lines": [
+            21,
+            21
+          ]
+        },
+        {
+          "path": "Background/NoteStateSpace.md",
+          "lines": [
+            415,
+            443
+          ]
+        }
+      ]
+    },
+    {
+      "id": "potential.rule.repeat_121_weights",
+      "storage": "pure_global",
+      "offset": 65,
+      "shape": [
+        2
+      ],
+      "axes": [
+        "first_or_subsequent_121"
+      ],
+      "default_enabled": false,
+      "sources": [
+        "rule_configuration"
+      ],
+      "targets": [
+        "potential.P01"
+      ],
+      "meaning": "Explicit version-bound transition configuration, currently [8,8]; not inferred per-episode state or a claim that the unresolved probability is measured.",
+      "scale": 8,
+      "evidence": [
+        {
+          "path": "Background/StateSpace_Observation_Targets.md",
+          "lines": [
+            36,
+            36
+          ]
+        }
+      ]
+    },
+    {
+      "id": "shop.rule.half_price_probability",
+      "storage": "pure_global",
+      "offset": 67,
+      "shape": [
+        2,
+        3
+      ],
+      "axes": [
+        "source_group",
+        "ordinary_drink_count_X"
+      ],
+      "default_enabled": false,
+      "sources": [
+        "rule_configuration"
+      ],
+      "targets": [
+        "potential.P03"
+      ],
+      "meaning": "Configured p_D by initial shop2/3 versus other generation, and X=0/1/2. Current rows are [.75,.75,.75] and [.7,.7,.7]; reserved to condition on X without widening.",
+      "evidence": [
+        {
+          "path": "Background/StateSpace_Observation_Targets.md",
+          "lines": [
+            37,
+            37
+          ]
+        },
+        {
+          "path": "Background/StateSpace_Observation_Targets.md",
+          "lines": [
+            69,
+            77
+          ]
+        }
+      ]
+    },
+    {
+      "id": "note.public_modes",
+      "storage": "joint_notes",
+      "offset": 0,
+      "shape": [
+        8,
+        87
+      ],
+      "axes": [
+        "joint_public_mode",
+        "correlated_coordinate"
+      ],
+      "default_enabled": false,
+      "sources": [
+        "public_posterior"
+      ],
+      "targets": [
+        "note.U01",
+        "note.U02",
+        "note.U03",
+        "note.P01",
+        "note.P02",
+        "note.P03"
+      ],
+      "meaning": "Eight weighted joint hypotheses reconstructed from public evidence. Surprise, boss recovery, shared budget/positions and source/subpool type counts remain in the same row. No simulator latent extraction or independent marginal sampling. If support is not represented by these rows, leave this optional block unknown; full public history remains in the main input.",
+      "columns": [
+        "weight",
+        "surprise_used_hypothesis",
+        "surprise_failures_hypothesis",
+        "boss_recovery_hypothesis",
+        "bonus_budget_hypothesis",
+        "early_extra_floor_hypothesis",
+        "middle_extra_floor_hypothesis",
+        "late_extra_floor_a_hypothesis",
+        "late_extra_floor_b_hypothesis",
+        "B_C_type_count_0",
+        "B_C_type_count_1",
+        "B_C_type_count_2",
+        "B_C_type_count_3",
+        "B_C_type_count_4",
+        "B_C_type_count_5",
+        "B_C_type_count_6",
+        "B_C_type_count_7",
+        "B_C_type_count_8",
+        "B_C_type_count_9",
+        "B_C_type_count_10",
+        "B_C_type_count_11",
+        "B_C_type_count_12",
+        "B_N_type_count_0",
+        "B_N_type_count_1",
+        "B_N_type_count_2",
+        "B_N_type_count_3",
+        "B_N_type_count_4",
+        "B_N_type_count_5",
+        "B_N_type_count_6",
+        "B_N_type_count_7",
+        "B_N_type_count_8",
+        "B_N_type_count_9",
+        "B_N_type_count_10",
+        "B_N_type_count_11",
+        "B_N_type_count_12",
+        "B_D_type_count_0",
+        "B_D_type_count_1",
+        "B_D_type_count_2",
+        "B_D_type_count_3",
+        "B_D_type_count_4",
+        "B_D_type_count_5",
+        "B_D_type_count_6",
+        "B_D_type_count_7",
+        "B_D_type_count_8",
+        "B_D_type_count_9",
+        "B_D_type_count_10",
+        "B_D_type_count_11",
+        "B_D_type_count_12",
+        "E_C_type_count_0",
+        "E_C_type_count_1",
+        "E_C_type_count_2",
+        "E_C_type_count_3",
+        "E_C_type_count_4",
+        "E_C_type_count_5",
+        "E_C_type_count_6",
+        "E_C_type_count_7",
+        "E_C_type_count_8",
+        "E_C_type_count_9",
+        "E_C_type_count_10",
+        "E_C_type_count_11",
+        "E_C_type_count_12",
+        "E_N_type_count_0",
+        "E_N_type_count_1",
+        "E_N_type_count_2",
+        "E_N_type_count_3",
+        "E_N_type_count_4",
+        "E_N_type_count_5",
+        "E_N_type_count_6",
+        "E_N_type_count_7",
+        "E_N_type_count_8",
+        "E_N_type_count_9",
+        "E_N_type_count_10",
+        "E_N_type_count_11",
+        "E_N_type_count_12",
+        "E_D_type_count_0",
+        "E_D_type_count_1",
+        "E_D_type_count_2",
+        "E_D_type_count_3",
+        "E_D_type_count_4",
+        "E_D_type_count_5",
+        "E_D_type_count_6",
+        "E_D_type_count_7",
+        "E_D_type_count_8",
+        "E_D_type_count_9",
+        "E_D_type_count_10",
+        "E_D_type_count_11",
+        "E_D_type_count_12"
+      ],
+      "scale": [
+        1,
+        4,
+        4,
+        1,
+        4,
+        20,
+        20,
+        20,
+        20,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50
+      ],
+      "association": "note.correlated_public_modes",
+      "evidence": [
+        {
+          "path": "Background/NoteStateSpace.md",
+          "lines": [
+            133,
+            161
+          ]
+        },
+        {
+          "path": "Background/NoteStateSpace.md",
+          "lines": [
+            219,
+            244
+          ]
+        },
+        {
+          "path": "Background/NoteStateSpace.md",
+          "lines": [
+            265,
+            285
+          ]
+        }
+      ]
+    },
+    {
+      "id": "note.source_effect_history",
+      "storage": "joint_notes",
+      "offset": 696,
+      "shape": [
+        16,
+        28
+      ],
+      "axes": [
+        "recent_public_effect_oldest_first",
+        "effect_coordinate"
+      ],
+      "default_enabled": false,
+      "sources": [
+        "ui",
+        "protocol",
+        "public_history"
+      ],
+      "targets": [
+        "note.U01",
+        "note.U02",
+        "note.U03"
+      ],
+      "meaning": "Last sixteen public effects in action order; source-kind flags and occurrence/generation axes bind deltas to the actual mechanism. Short recent window is supplemental; the main public history is retained in full.",
+      "columns": [
+        "sequence",
+        "floor",
+        "battle",
+        "opening",
+        "random_event",
+        "specified_event",
+        "spend",
+        "purchase",
+        "supply",
+        "event_occurrence",
+        "shelf_generation",
+        "observed_delta_0",
+        "observed_delta_1",
+        "observed_delta_2",
+        "observed_delta_3",
+        "observed_delta_4",
+        "observed_delta_5",
+        "observed_delta_6",
+        "observed_delta_7",
+        "observed_delta_8",
+        "observed_delta_9",
+        "observed_delta_10",
+        "observed_delta_11",
+        "observed_delta_12",
+        "observed_coin_delta",
+        "action_confirmed",
+        "source_chain_complete",
+        "result_present"
+      ],
+      "scale": [
+        100,
+        20,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        8,
+        6,
+        100,
+        100,
+        100,
+        100,
+        100,
+        100,
+        100,
+        100,
+        100,
+        100,
+        100,
+        100,
+        100,
+        1000,
+        1,
+        1,
+        1
+      ],
+      "evidence": [
+        {
+          "path": "Background/NoteStateSpace_Observation_Targets.md",
+          "lines": [
+            17,
+            19
+          ]
+        },
+        {
+          "path": "Background/NoteStateSpace_Observation_Targets.md",
+          "lines": [
+            24,
+            26
+          ]
+        },
+        {
+          "path": "Background/NoteStateSpace.md",
+          "lines": [
+            163,
+            172
+          ]
+        },
+        {
+          "path": "Background/NoteStateSpace.md",
+          "lines": [
+            242,
+            244
+          ]
+        }
+      ]
+    },
+    {
+      "id": "note.random_event_vectors",
+      "storage": "joint_notes",
+      "offset": 1144,
+      "shape": [
+        8,
+        15
+      ],
+      "axes": [
+        "chronological_event_occurrence",
+        "event_coordinate"
+      ],
+      "default_enabled": false,
+      "sources": [
+        "ui",
+        "protocol",
+        "public_history"
+      ],
+      "targets": [
+        "note.U03",
+        "note.P03"
+      ],
+      "meaning": "Eight physical event occurrences, including repeated events: occurrence ordinal, observed random-note branch executed, thirteen observed random gains. A confirmed no-random-grant result is known zero, not a category sample.",
+      "columns": [
+        "event_occurrence",
+        "random_branch_executed",
+        "random_gain_0",
+        "random_gain_1",
+        "random_gain_2",
+        "random_gain_3",
+        "random_gain_4",
+        "random_gain_5",
+        "random_gain_6",
+        "random_gain_7",
+        "random_gain_8",
+        "random_gain_9",
+        "random_gain_10",
+        "random_gain_11",
+        "random_gain_12"
+      ],
+      "scale": [
+        8,
+        1,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50
+      ],
+      "evidence": [
+        {
+          "path": "Background/NoteStateSpace_Observation_Targets.md",
+          "lines": [
+            19,
+            19
+          ]
+        },
+        {
+          "path": "Background/NoteStateSpace_Observation_Targets.md",
+          "lines": [
+            24,
+            24
+          ]
+        },
+        {
+          "path": "Background/NoteStateSpace_Observation_Targets.md",
+          "lines": [
+            36,
+            36
+          ]
+        }
+      ]
+    },
+    {
+      "id": "note.exchange_windows",
+      "storage": "joint_notes",
+      "offset": 1264,
+      "shape": [
+        8,
+        27
+      ],
+      "axes": [
+        "chronological_event_occurrence",
+        "exchange_coordinate"
+      ],
+      "default_enabled": false,
+      "sources": [
+        "ui",
+        "protocol",
+        "public_history"
+      ],
+      "targets": [
+        "note.U04"
+      ],
+      "meaning": "Requested spend, thirteen pre-spend inventory readings, thirteen actual per-type losses. Inventory includes tower-external supply. Unknown pre-inventory cannot be restored from a hypothetical sampler.",
+      "columns": [
+        "requested_spend",
+        "before_0",
+        "before_1",
+        "before_2",
+        "before_3",
+        "before_4",
+        "before_5",
+        "before_6",
+        "before_7",
+        "before_8",
+        "before_9",
+        "before_10",
+        "before_11",
+        "before_12",
+        "observed_loss_0",
+        "observed_loss_1",
+        "observed_loss_2",
+        "observed_loss_3",
+        "observed_loss_4",
+        "observed_loss_5",
+        "observed_loss_6",
+        "observed_loss_7",
+        "observed_loss_8",
+        "observed_loss_9",
+        "observed_loss_10",
+        "observed_loss_11",
+        "observed_loss_12"
+      ],
+      "scale": [
+        10,
+        100,
+        100,
+        100,
+        100,
+        100,
+        100,
+        100,
+        100,
+        100,
+        100,
+        100,
+        100,
+        100,
+        100,
+        100,
+        100,
+        100,
+        100,
+        100,
+        100,
+        100,
+        100,
+        100,
+        100,
+        100,
+        100
+      ],
+      "evidence": [
+        {
+          "path": "Background/NoteStateSpace_Observation_Targets.md",
+          "lines": [
+            20,
+            20
+          ]
+        },
+        {
+          "path": "Background/NoteStateSpace_Observation_Targets.md",
+          "lines": [
+            57,
+            57
+          ]
+        },
+        {
+          "path": "Background/NoteStateSpace.md",
+          "lines": [
+            195,
+            195
+          ]
+        }
+      ]
+    },
+    {
+      "id": "note.purchase_windows",
+      "storage": "joint_notes",
+      "offset": 1480,
+      "shape": [
+        4,
+        4
+      ],
+      "axes": [
+        "shop_ordinal",
+        "purchase_coordinate"
+      ],
+      "default_enabled": false,
+      "sources": [
+        "ui",
+        "protocol",
+        "public_history"
+      ],
+      "targets": [
+        "note.U02"
+      ],
+      "meaning": "Per shop: confirmed note-purchase action count, quantity, observed coin spend, complete source-chain flag. Keep actions separate from quantities when testing whether each purchase advances a counter.",
+      "columns": [
+        "confirmed_purchase_count",
+        "purchased_quantity",
+        "paid_coins",
+        "history_complete"
+      ],
+      "scale": [
+        8,
+        100,
+        1000,
+        1
+      ],
+      "evidence": [
+        {
+          "path": "Background/NoteStateSpace_Observation_Targets.md",
+          "lines": [
+            18,
+            18
+          ]
+        },
+        {
+          "path": "Background/NoteStateSpace.md",
+          "lines": [
+            319,
+            319
+          ]
+        }
+      ]
+    },
+    {
+      "id": "note.concerto_ui_levels",
+      "storage": "joint_notes",
+      "offset": 1496,
+      "shape": [
+        6
+      ],
+      "axes": [
+        "held_main_binding_slot"
+      ],
+      "default_enabled": false,
+      "sources": [
+        "ui",
+        "protocol"
+      ],
+      "targets": [
+        "note.U06"
+      ],
+      "meaning": "Levels from clear complete backpack/result UI or explicit server binding data. A calculated level is not a real observed level5; no real level5 window is presently established.",
+      "scale": 5,
+      "evidence": [
+        {
+          "path": "Background/NoteStateSpace_Observation_Targets.md",
+          "lines": [
+            22,
+            22
+          ]
+        },
+        {
+          "path": "Background/NoteStateSpace_Observation_Targets.md",
+          "lines": [
+            60,
+            60
+          ]
+        },
+        {
+          "path": "Background/NoteStateSpace.md",
+          "lines": [
+            98,
+            98
+          ]
+        }
+      ]
+    },
+    {
+      "id": "note.concerto_requirements",
+      "storage": "joint_notes",
+      "offset": 1502,
+      "shape": [
+        6,
+        15
+      ],
+      "axes": [
+        "held_main_binding_slot",
+        "binding_coordinate"
+      ],
+      "default_enabled": false,
+      "sources": [
+        "rule_configuration",
+        "public_state"
+      ],
+      "targets": [
+        "note.U06"
+      ],
+      "meaning": "Public table-backed binding presence, maximum level and thirteen requirement-type masks; six slots preserve duplicate held bindings and identify other unfinished groups sharing a type.",
+      "columns": [
+        "present",
+        "maximum_level",
+        "requires_0",
+        "requires_1",
+        "requires_2",
+        "requires_3",
+        "requires_4",
+        "requires_5",
+        "requires_6",
+        "requires_7",
+        "requires_8",
+        "requires_9",
+        "requires_10",
+        "requires_11",
+        "requires_12"
+      ],
+      "scale": [
+        1,
+        5,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "evidence": [
+        {
+          "path": "Background/NoteStateSpace.md",
+          "lines": [
+            88,
+            98
+          ]
+        },
+        {
+          "path": "Background/NoteStateSpace.md",
+          "lines": [
+            219,
+            219
+          ]
+        }
+      ]
+    },
+    {
+      "id": "note.shelf_labels",
+      "storage": "joint_notes",
+      "offset": 1592,
+      "shape": [
+        6,
+        8,
+        2
+      ],
+      "axes": [
+        "chronological_shelf_generation",
+        "stable_sid",
+        "label_coordinate"
+      ],
+      "default_enabled": false,
+      "sources": [
+        "ui",
+        "protocol",
+        "public_history"
+      ],
+      "targets": [
+        "note.U05"
+      ],
+      "meaning": "Original shelf identities and quantities aligned with shop.generation_context: canonical note coordinate1..13, quantity; known non-note is0. Preserve every slot and use actual restock cause/counter.",
+      "columns": [
+        "canonical_note_coordinate",
+        "quantity"
+      ],
+      "scale": [
+        13,
+        15
+      ],
+      "association": "shop.generations",
+      "evidence": [
+        {
+          "path": "Background/NoteStateSpace_Observation_Targets.md",
+          "lines": [
+            21,
+            21
+          ]
+        },
+        {
+          "path": "Background/NoteStateSpace.md",
+          "lines": [
+            417,
+            443
+          ]
+        }
+      ]
+    },
+    {
+      "id": "note.lucky_level_readout",
+      "storage": "joint_notes",
+      "offset": 1688,
+      "shape": [
+        15,
+        13
+      ],
+      "axes": [
+        "opening_then_fourteen_battles",
+        "canonical_note"
+      ],
+      "default_enabled": false,
+      "sources": [
+        "ui",
+        "protocol"
+      ],
+      "targets": [],
+      "meaning": "Future explicit LuckyLevel field only. No real lucky-marker collection is currently authorized/established; green change arrows, surprise outcomes and generator boss truth never populate this block.",
+      "scale": 10,
+      "readout_status": "not_yet_observed_or_collected",
+      "evidence": [
+        {
+          "path": "Background/NoteStateSpace.md",
+          "lines": [
+            468,
+            468
+          ]
+        },
+        {
+          "path": "Background/NoteStateSpace.md",
+          "lines": [
+            545,
+            559
+          ]
+        }
+      ]
+    },
+    {
+      "id": "note.rule.event_failure_steps",
+      "storage": "joint_notes",
+      "offset": 1883,
+      "shape": [
+        2
+      ],
+      "axes": [
+        "random_gain_or_spend_event"
+      ],
+      "default_enabled": false,
+      "sources": [
+        "rule_configuration"
+      ],
+      "targets": [
+        "note.U01"
+      ],
+      "meaning": "Configured failure-count step for random gain and spend, currently[0,0]. Do not reopen uniform all-event+1 or clearing; those candidates are closed.",
+      "evidence": [
+        {
+          "path": "Background/NoteStateSpace_Observation_Targets.md",
+          "lines": [
+            17,
+            17
+          ]
+        },
+        {
+          "path": "Background/NoteStateSpace_Observation_Targets.md",
+          "lines": [
+            61,
+            61
+          ]
+        }
+      ]
+    },
+    {
+      "id": "note.rule.purchase_failure_step",
+      "storage": "joint_notes",
+      "offset": 1885,
+      "shape": [
+        1
+      ],
+      "axes": [
+        "purchase_rule"
+      ],
+      "default_enabled": false,
+      "sources": [
+        "rule_configuration"
+      ],
+      "targets": [
+        "note.U02"
+      ],
+      "meaning": "Configured step per confirmed note purchase, currently0.",
+      "evidence": [
+        {
+          "path": "Background/NoteStateSpace_Observation_Targets.md",
+          "lines": [
+            18,
+            18
+          ]
+        }
+      ]
+    },
+    {
+      "id": "note.rule.event_preference_persistent",
+      "storage": "joint_notes",
+      "offset": 1886,
+      "shape": [
+        1
+      ],
+      "axes": [
+        "event_preference_rule"
+      ],
+      "default_enabled": false,
+      "sources": [
+        "rule_configuration"
+      ],
+      "targets": [
+        "note.U03"
+      ],
+      "meaning": "Configured persistence across random event occurrences, currently1; not a sampled hidden preference.",
+      "evidence": [
+        {
+          "path": "Background/NoteStateSpace_Observation_Targets.md",
+          "lines": [
+            19,
+            24
+          ]
+        }
+      ]
+    },
+    {
+      "id": "note.rule.spend_kernel",
+      "storage": "joint_notes",
+      "offset": 1887,
+      "shape": [
+        2
+      ],
+      "axes": [
+        "sequential_without_replacement_or_capacity_batch"
+      ],
+      "default_enabled": false,
+      "sources": [
+        "rule_configuration"
+      ],
+      "targets": [
+        "note.U04"
+      ],
+      "meaning": "Configured two-way sampler choice, currently[1,0]. No actual hidden per-type loss is generated by this input adapter.",
+      "evidence": [
+        {
+          "path": "Background/NoteStateSpace_Observation_Targets.md",
+          "lines": [
+            20,
+            20
+          ]
+        }
+      ]
+    },
+    {
+      "id": "note.rule.restock_label_weights",
+      "storage": "joint_notes",
+      "offset": 1889,
+      "shape": [
+        2
+      ],
+      "axes": [
+        "first_or_second_actual_restock"
+      ],
+      "default_enabled": false,
+      "sources": [
+        "rule_configuration"
+      ],
+      "targets": [
+        "note.U05"
+      ],
+      "meaning": "Configured burst label weights, currently[1.5,1]; actual action order comes from public shelf-generation context.",
+      "evidence": [
+        {
+          "path": "Background/NoteStateSpace_Observation_Targets.md",
+          "lines": [
+            21,
+            21
+          ]
+        },
+        {
+          "path": "Background/NoteStateSpace.md",
+          "lines": [
+            419,
+            435
+          ]
+        }
+      ]
+    },
+    {
+      "id": "note.rule.remove_fully_maxed_requirements",
+      "storage": "joint_notes",
+      "offset": 1891,
+      "shape": [
+        1
+      ],
+      "axes": [
+        "fully_maxed_requirement_rule"
+      ],
+      "default_enabled": false,
+      "sources": [
+        "rule_configuration"
+      ],
+      "targets": [
+        "note.U06"
+      ],
+      "meaning": "Configured removal only after every associated group really reaches max, currently0. Activated or current-level-satisfied groups do not qualify.",
+      "evidence": [
+        {
+          "path": "Background/NoteStateSpace_Observation_Targets.md",
+          "lines": [
+            22,
+            22
+          ]
+        },
+        {
+          "path": "Background/NoteStateSpace.md",
+          "lines": [
+            219,
+            219
+          ]
+        }
+      ]
+    },
+    {
+      "id": "note.rule.stage_position_weights",
+      "storage": "joint_notes",
+      "offset": 1892,
+      "shape": [
+        2,
+        4
+      ],
+      "axes": [
+        "middle_or_late",
+        "position"
+      ],
+      "default_enabled": false,
+      "sources": [
+        "rule_configuration"
+      ],
+      "targets": [
+        "note.P01",
+        "note.P02"
+      ],
+      "meaning": "Configured mid floors7/8/10/11 and late14/15/17/18 weights; currently[[2,3,3,2],[4,4,3,3]]. Values are mechanism configuration, never this episode's future extra locations.",
+      "scale": 4,
+      "evidence": [
+        {
+          "path": "Background/NoteStateSpace_Observation_Targets.md",
+          "lines": [
+            34,
+            35
+          ]
+        },
+        {
+          "path": "Background/NoteStateSpace.md",
+          "lines": [
+            265,
+            285
+          ]
+        }
+      ]
+    },
+    {
+      "id": "note.rule.type_alpha",
+      "storage": "joint_notes",
+      "offset": 1900,
+      "shape": [
+        2,
+        3
+      ],
+      "axes": [
+        "source_B_or_E",
+        "subpool_C_N_or_D"
+      ],
+      "default_enabled": false,
+      "sources": [
+        "rule_configuration"
+      ],
+      "targets": [
+        "note.P03"
+      ],
+      "meaning": "Per-type configured concentration, currently7 in each cell. Total concentration is alpha times actual pool size, not7; source/pool count axes remain separate.",
+      "scale": 7,
+      "evidence": [
+        {
+          "path": "Background/NoteStateSpace_Observation_Targets.md",
+          "lines": [
+            36,
+            36
+          ]
+        },
+        {
+          "path": "Background/NoteStateSpace.md",
+          "lines": [
+            223,
+            244
+          ]
+        }
+      ]
+    }
+  ],
+  "target_audit": [
+    {
+      "id": "potential.U02",
+      "classification": "unresolved_hidden_initial_order",
+      "decision": "Current ordered catalogue/compatible public posterior is already required; raw server initial truth is unavailable.",
+      "field_ids": [
+        "potential.pool_order_modes",
+        "potential.pool_mode_probability"
+      ],
+      "evidence": [
+        {
+          "path": "Background/StateSpace_Observation_Targets.md",
+          "lines": [
+            19,
+            19
+          ]
+        },
+        {
+          "path": "Background/StateSpace.md",
+          "lines": [
+            63,
+            74
+          ]
+        }
+      ]
+    },
+    {
+      "id": "potential.U03",
+      "classification": "unobserved_boundary",
+      "decision": "Formal clipping mechanism exists; F_C-U_R>=7 has not occurred. Retain public counts/actual response, no guessed refill category.",
+      "field_ids": [
+        "potential.boundary_counts",
+        "potential.boundary_response"
+      ],
+      "evidence": [
+        {
+          "path": "Background/StateSpace_Observation_Targets.md",
+          "lines": [
+            20,
+            20
+          ]
+        },
+        {
+          "path": "Background/StateSpace.md",
+          "lines": [
+            388,
+            396
+          ]
+        }
+      ]
+    },
+    {
+      "id": "potential.U04",
+      "classification": "unobserved_boundary",
+      "decision": "Formal MODEL_GAP at F>=10 remains. No fabricated settlement or short page.",
+      "field_ids": [
+        "potential.boundary_counts",
+        "potential.boundary_response"
+      ],
+      "evidence": [
+        {
+          "path": "Background/StateSpace_Observation_Targets.md",
+          "lines": [
+            21,
+            21
+          ]
+        },
+        {
+          "path": "Background/StateSpace.md",
+          "lines": [
+            364,
+            372
+          ]
+        }
+      ]
+    },
+    {
+      "id": "potential.U06",
+      "classification": "unresolved_high_order_distribution",
+      "decision": "Formal uniform old-ID subset exists; only3 high-order pages. Retain pre-pool/whole candidate subset, never player choice.",
+      "field_ids": [
+        "potential.old_offer_windows"
+      ],
+      "evidence": [
+        {
+          "path": "Background/StateSpace_Observation_Targets.md",
+          "lines": [
+            22,
+            22
+          ]
+        },
+        {
+          "path": "Background/StateSpace.md",
+          "lines": [
+            398,
+            411
+          ]
+        }
+      ]
+    },
+    {
+      "id": "potential.P01",
+      "classification": "unresolved_conditional_probability",
+      "decision": "Formal121 weight8 stays; public occurrence/opportunity context can condition a future configured weight.",
+      "field_ids": [
+        "event.repeat_121_context",
+        "potential.rule.repeat_121_weights"
+      ],
+      "evidence": [
+        {
+          "path": "Background/StateSpace_Observation_Targets.md",
+          "lines": [
+            36,
+            36
+          ]
+        },
+        {
+          "path": "Background/StateSpace.md",
+          "lines": [
+            190,
+            190
+          ]
+        }
+      ]
+    },
+    {
+      "id": "potential.P03",
+      "classification": "unresolved_conditional_probability",
+      "decision": "D sampler is already specified; only X-conditioned D remains. Generated shelf context is public, new p_D must be explicit bound configuration.",
+      "field_ids": [
+        "shop.generation_context",
+        "shop.rule.half_price_probability"
+      ],
+      "evidence": [
+        {
+          "path": "Background/StateSpace_Observation_Targets.md",
+          "lines": [
+            37,
+            37
+          ]
+        },
+        {
+          "path": "Background/NoteStateSpace.md",
+          "lines": [
+            441,
+            443
+          ]
+        }
+      ]
+    },
+    {
+      "id": "note.U01",
+      "classification": "unresolved_source_boundary",
+      "decision": "Current rule preserves counter. Gain/spend source-specific step remains unresolved; uniform all-event+1 is closed.",
+      "field_ids": [
+        "note.source_effect_history",
+        "note.public_modes",
+        "note.rule.event_failure_steps"
+      ],
+      "evidence": [
+        {
+          "path": "Background/NoteStateSpace_Observation_Targets.md",
+          "lines": [
+            17,
+            17
+          ]
+        },
+        {
+          "path": "Background/NoteStateSpace.md",
+          "lines": [
+            319,
+            319
+          ]
+        }
+      ]
+    },
+    {
+      "id": "note.U02",
+      "classification": "unresolved_source_boundary",
+      "decision": "Current purchase step0. Preserve confirmed actions and public joint modes; no actual surprise counter.",
+      "field_ids": [
+        "note.purchase_windows",
+        "note.source_effect_history",
+        "note.public_modes",
+        "note.rule.purchase_failure_step"
+      ],
+      "evidence": [
+        {
+          "path": "Background/NoteStateSpace_Observation_Targets.md",
+          "lines": [
+            18,
+            18
+          ]
+        },
+        {
+          "path": "Background/NoteStateSpace.md",
+          "lines": [
+            319,
+            319
+          ]
+        }
+      ]
+    },
+    {
+      "id": "note.U03",
+      "classification": "unresolved_cross_event_inheritance",
+      "decision": "Current E source persistence already specified. Need physical event occurrence axis and source/subpool joint count hypotheses.",
+      "field_ids": [
+        "note.random_event_vectors",
+        "note.public_modes",
+        "note.rule.event_preference_persistent"
+      ],
+      "evidence": [
+        {
+          "path": "Background/NoteStateSpace_Observation_Targets.md",
+          "lines": [
+            19,
+            24
+          ]
+        },
+        {
+          "path": "Background/NoteStateSpace.md",
+          "lines": [
+            223,
+            244
+          ]
+        }
+      ]
+    },
+    {
+      "id": "note.U04",
+      "classification": "unobserved_small_capacity_boundary",
+      "decision": "Current sequential per-item sampler specified; preserve pre-inventory and actual losses including tower-external notes.",
+      "field_ids": [
+        "note.exchange_windows",
+        "note.rule.spend_kernel"
+      ],
+      "evidence": [
+        {
+          "path": "Background/NoteStateSpace_Observation_Targets.md",
+          "lines": [
+            20,
+            20
+          ]
+        },
+        {
+          "path": "Background/NoteStateSpace.md",
+          "lines": [
+            195,
+            195
+          ]
+        }
+      ]
+    },
+    {
+      "id": "note.U05",
+      "classification": "unresolved_second_restock_scope",
+      "decision": "Current first-only label bias specified. Preserve actual cause/before-counter plus original full shelf identities/quantities.",
+      "field_ids": [
+        "shop.generation_context",
+        "note.shelf_labels",
+        "note.rule.restock_label_weights"
+      ],
+      "evidence": [
+        {
+          "path": "Background/NoteStateSpace_Observation_Targets.md",
+          "lines": [
+            21,
+            21
+          ]
+        },
+        {
+          "path": "Background/NoteStateSpace.md",
+          "lines": [
+            417,
+            443
+          ]
+        }
+      ]
+    },
+    {
+      "id": "note.U06",
+      "classification": "unobserved_level5_boundary",
+      "decision": "Current static C specified. No true level5 observation yet; actual UI levels and every associated binding requirement stay separate from model-derived levels.",
+      "field_ids": [
+        "note.concerto_ui_levels",
+        "note.concerto_requirements",
+        "note.rule.remove_fully_maxed_requirements"
+      ],
+      "evidence": [
+        {
+          "path": "Background/NoteStateSpace_Observation_Targets.md",
+          "lines": [
+            22,
+            22
+          ]
+        },
+        {
+          "path": "Background/NoteStateSpace.md",
+          "lines": [
+            219,
+            219
+          ]
+        }
+      ]
+    },
+    {
+      "id": "note.P01",
+      "classification": "unresolved_probability_amplitude",
+      "decision": "Current middle weights fixed. Public history/posterior remains in main input; only explicit configured weight axis is reserved.",
+      "field_ids": [
+        "note.public_modes",
+        "note.rule.stage_position_weights"
+      ],
+      "evidence": [
+        {
+          "path": "Background/NoteStateSpace_Observation_Targets.md",
+          "lines": [
+            34,
+            34
+          ]
+        },
+        {
+          "path": "Background/NoteStateSpace.md",
+          "lines": [
+            265,
+            285
+          ]
+        }
+      ]
+    },
+    {
+      "id": "note.P02",
+      "classification": "unresolved_probability_amplitude",
+      "decision": "Current late weighted pair fixed. Joint modes retain both positions together; no future-position truth.",
+      "field_ids": [
+        "note.public_modes",
+        "note.rule.stage_position_weights"
+      ],
+      "evidence": [
+        {
+          "path": "Background/NoteStateSpace_Observation_Targets.md",
+          "lines": [
+            35,
+            35
+          ]
+        },
+        {
+          "path": "Background/NoteStateSpace.md",
+          "lines": [
+            265,
+            285
+          ]
+        }
+      ]
+    },
+    {
+      "id": "note.P03",
+      "classification": "unresolved_prior_amplitude",
+      "decision": "Current alpha7 per type fixed. Configured alpha and B/E x C/N/D count axes are separate; no latent Dirichlet draw.",
+      "field_ids": [
+        "note.public_modes",
+        "note.random_event_vectors",
+        "note.rule.type_alpha"
+      ],
+      "evidence": [
+        {
+          "path": "Background/NoteStateSpace_Observation_Targets.md",
+          "lines": [
+            36,
+            36
+          ]
+        },
+        {
+          "path": "Background/NoteStateSpace.md",
+          "lines": [
+            223,
+            244
+          ]
+        }
+      ]
+    }
+  ],
+  "closed_or_already_covered": [
+    {
+      "evidence": [
+        {
+          "path": "Background/StateSpace_Observation_Targets.md",
+          "lines": [
+            24,
+            47
+          ]
+        }
+      ],
+      "decision": "NPC identity/NPC-level seen, disabled negative-loss prechecks,10502 rate or cross-game progress, fixed event branch probabilities and nearby numerical constants are closed; no unresolved-field IDs."
+    },
+    {
+      "evidence": [
+        {
+          "path": "Background/StateSpace_Observation_Targets.md",
+          "lines": [
+            55,
+            77
+          ]
+        }
+      ],
+      "decision": "C01-C23 remain supported and are not reopened. Small old pools, enhancement subset/increment independence and discount identity/pair/composition effects are not new hypothetical inputs."
+    },
+    {
+      "evidence": [
+        {
+          "path": "Background/StateSpace_Observation_Targets.md",
+          "lines": [
+            91,
+            100
+          ]
+        }
+      ],
+      "decision": "Stable potential inputs already cover catalogue, public resources, candidate display, event/menu and source. This extension adds optional context only and leaves their width unchanged."
+    },
+    {
+      "evidence": [
+        {
+          "path": "Background/NoteStateSpace_Observation_Targets.md",
+          "lines": [
+            46,
+            66
+          ]
+        }
+      ],
+      "decision": "S01-S17 remain supported. No extra fields for nearby probabilities, equivalent Dirichlet representations or closed element/generic ratio."
+    },
+    {
+      "evidence": [
+        {
+          "path": "Background/NoteStateSpace_Observation_Targets.md",
+          "lines": [
+            74,
+            85
+          ]
+        }
+      ],
+      "decision": "D catalogue, supply, actual stock, needs, complete shelf and missing masks are formal main inputs.99+ rewards,12002 and10502 are fixed; EventOptionCnt never fills note type/surprise hidden counts."
+    },
+    {
+      "evidence": [
+        {
+          "path": "Background/NoteStateSpace.md",
+          "lines": [
+            468,
+            468
+          ]
+        }
+      ],
+      "decision": "LuckyLevel is only a dormant explicit-readout slot; a green delta arrow or simulator surprise/boss truth does not activate it."
+    }
+  ],
+  "excluded_inputs": [
+    "true latent counters",
+    "unobserved initial pool truth",
+    "unobserved future allocation locations",
+    "future RNG/seed",
+    "unshown candidates",
+    "unopened discounts",
+    "actual hidden categorical preference",
+    "model-fitted replacement for unread real values",
+    "NPC identity",
+    "per-account research status",
+    "personal/install identifiers"
+  ]
+}

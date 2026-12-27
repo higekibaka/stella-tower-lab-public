@@ -1,0 +1,200 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  hygiene-audit:
+    name: Repository Hygiene Audit
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Audit tracked files, forbidden paths, binaries, and licenses
+        shell: bash
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import subprocess
+          import sys
+
+          errors: list[str] = []
+
+          # 1. Required license and attribution files
+          for required in ("LICENSE", "THIRD_PARTY_NOTICES.md"):
+              p = Path(required)
+              if not p.is_file() or p.stat().st_size == 0:
+                  errors.append(f"Missing or empty required governance file: {required}")
+
+          # 2. List git-tracked files
+          tracked = subprocess.check_output(
+              ["git", "ls-files", "-z"], text=False
+          ).split(b"\x00")
+          files = [f.decode("utf-8", errors="surrogateescape") for f in tracked if f]
+
+          # 3. Forbid tracked binaries / large weight / database artifacts
+          forbidden_exts = {".dll", ".so", ".dylib", ".pyd", ".npz", ".pt", ".sqlite3"}
+          for rel in files:
+              ext = Path(rel).suffix.lower()
+              if ext in forbidden_exts:
+                  errors.append(f"Forbidden binary/artifact tracked in git: {rel}")
+
+          # 4. Scan text files for forbidden local paths / private identifiers
+          # Constructed dynamically so this workflow itself never embeds literal matches.
+          # Note: Do not add JSON-escaped double-backslash Windows home-dir patterns because
+          # verbatim upstream data/NoteRules.json contains upstream build-host metadata paths.
+          bs = chr(92)
+          forbidden_tokens = [
+              ("local-workspace-win", ("o:" + bs + "ai").lower()),
+              ("local-workspace-win-json", ("o:" + bs + bs + "ai").lower()),
+              ("local-workspace-posix", ("o:" + "/" + "ai").lower()),
+              ("local-maa-win", ("o:" + bs + "maa" + "stellasora").lower()),
+              ("local-maa-win-json", ("o:" + bs + bs + "maa" + "stellasora").lower()),
+              ("local-maa-posix", ("o:" + "/" + "maa" + "stellasora").lower()),
+              ("windows-users-win", ("c:" + bs + "users" + bs).lower()),
+              ("windows-users-posix", ("c:" + "/" + "users" + "/").lower()),
+              ("local-user-id", "389" + "87"),
+          ]
+
+          for rel in files:
+              path = Path(rel)
+              if not path.is_file():
+                  continue
+              raw = path.read_bytes()
+              if b"\x00" in raw[:8192]:
+                  continue
+              text_lower = raw.decode("utf-8", errors="ignore").lower()
+              for label, needle in forbidden_tokens:
+                  if needle in text_lower:
+                      errors.append(f"Forbidden token [{label}] found in tracked file: {rel}")
+
+          if errors:
+              print("Hygiene audit FAILED:")
+              for err in errors:
+                  print(f"  - {err}")
+              sys.exit(1)
+
+          print(f"Hygiene audit PASSED ({len(files)} tracked files checked).")
+          PY
+
+  build-and-test-win-x64:
+    name: Build & Test (Windows x64 / MSVC / Zero-Torch)
+    runs-on: windows-latest
+    env:
+      OMP_NUM_THREADS: "2"
+      MKL_NUM_THREADS: "2"
+      TORCH_NUM_THREADS: "2"
+      CUDA_VISIBLE_DEVICES: ""
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install zero-torch test dependencies
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install numpy pytest
+          python -c "import importlib.util, sys; sys.exit(1 if importlib.util.find_spec('torch') else 0)"
+
+      - name: Initialize MSVC Developer Command Prompt (x64)
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Build native C++17 DLLs with strict no-VEX scalar verification
+        shell: pwsh
+        run: |
+          python scripts/build_native.py --target all --out-dir stellalab/csrc --compiler msvc --verify-no-vex --strict-verify
+
+      - name: Verify compiled DLLs exist
+        shell: pwsh
+        run: |
+          python -c "from pathlib import Path; import hashlib; files = [Path('stellalab/csrc/stella_sim_native.dll'), Path('stellalab/csrc/stella_fast.dll')]; missing = [str(f) for f in files if not f.is_file() or f.stat().st_size == 0]; assert not missing, f'Missing DLLs: {missing}'; [print(f'{f}: {f.stat().st_size} B, sha256={hashlib.sha256(f.read_bytes()).hexdigest()}') for f in files]"
+
+      - name: Run zero-torch pytest suite
+        shell: pwsh
+        run: |
+          python -m pytest tests -q --tb=short
+
+      - name: Test release packaging (CI dry/skip-weights)
+        shell: pwsh
+        run: |
+          python scripts/package_release.py --version v0.0.0-ci --dll-path stellalab/csrc/stella_sim_native.dll --fast-dll-path stellalab/csrc/stella_fast.dll --out-dir dist/ci --skip-weights
+          python -c "import json; from pathlib import Path; d = Path('dist/ci'); expected = ['stella-maa-dropin-v0.0.0-ci-win-x64.zip', 'stella-maa-dropin-v0.0.0-ci-pure-py.zip', 'stella_sim_native.dll', 'stella_fast.dll', 'SHA256SUMS.txt', 'release_manifest.json']; missing = [n for n in expected if not (d / n).is_file() or (d / n).stat().st_size == 0]; assert not missing, f'Missing expected dist/ci artifacts: {missing}'; m = json.loads((d / 'release_manifest.json').read_text(encoding='utf-8')); sums = [ln for ln in (d / 'SHA256SUMS.txt').read_text(encoding='utf-8').splitlines() if ln.strip()]; assert len(sums) == 4 and m['sha256sums_entries'] == 4, (len(sums), m['sha256sums_entries']); print('Packaged CI artifacts:', [p.name for p in sorted(d.iterdir())])"
+
+      - name: Upload built Windows x64 DLLs
+        uses: actions/upload-artifact@v4
+        with:
+          name: stella-native-win-x64
+          path: |
+            stellalab/csrc/stella_sim_native.dll
+            stellalab/csrc/stella_fast.dll
+          if-no-files-found: error
+          retention-days: 14
+
+  build-and-test-linux:
+    name: Build & Test (Linux x86_64 / GCC / Zero-Torch)
+    runs-on: ubuntu-latest
+    env:
+      OMP_NUM_THREADS: "2"
+      MKL_NUM_THREADS: "2"
+      TORCH_NUM_THREADS: "2"
+      CUDA_VISIBLE_DEVICES: ""
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Verify GCC and binutils toolchain
+        shell: bash
+        run: |
+          g++ --version
+          objdump --version
+
+      - name: Install zero-torch test dependencies
+        shell: bash
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install numpy pytest
+          python -c "import importlib.util, sys; sys.exit(1 if importlib.util.find_spec('torch') else 0)"
+
+      - name: Build native C++17 shared libraries with strict no-VEX verification
+        shell: bash
+        run: |
+          python scripts/build_native.py --target all --out-dir stellalab/csrc --compiler gcc --verify-no-vex --strict-verify
+
+      - name: Verify compiled shared libraries exist
+        shell: bash
+        run: |
+          python -c "from pathlib import Path; import hashlib; files = [Path('stellalab/csrc/libstella_sim_native.so'), Path('stellalab/csrc/libstella_fast.so')]; missing = [str(f) for f in files if not f.is_file() or f.stat().st_size == 0]; assert not missing, f'Missing shared libs: {missing}'; [print(f'{f}: {f.stat().st_size} B, sha256={hashlib.sha256(f.read_bytes()).hexdigest()}') for f in files]"
+
+      - name: Run zero-torch pytest suite
+        shell: bash
+        run: |
+          python -m pytest tests -q --tb=short

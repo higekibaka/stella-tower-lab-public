@@ -1,0 +1,391 @@
+"""Model economics with neural-only shop observations and confirmed operations."""
+from copy import deepcopy
+import uuid
+from .critic.rules import MAX_POTENTIAL_LEVEL, MAX_SHOP_RESTOCKS
+from .shop_ui.interactor import ShopInteractor
+from .shop_ui.purchase import purchase_override
+
+from .tower_sampling_collector import ObservedShopHandler
+from .sampling_data import snapshot
+from .purchase_evidence import purchase_wallet_evidence
+from .pages import BY_NAME, classify
+from .ui_flow import read_until
+from .value_model import Action, sim, replace
+
+
+class ShopNavigationFailed(RuntimeError):
+    """A model shop action cannot continue on the current page."""
+
+    def __init__(self, action, *, observed_page=None):
+        super().__init__(action)
+        self.observed_page = observed_page
+
+
+class ModelShopInteractor(ShopInteractor):
+    def __init__(self, context, *, on_wallet=None):
+        super().__init__(context, on_wallet=on_wallet)
+        self.last_shop_page = None
+
+    def is_shopping(self):
+        shopping = classify(self.context, self.image, candidates={"shop"}) == "shop"
+        self.last_shop_page = "shopping" if shopping else None
+        return shopping
+
+    def is_main_page(self):
+        main = classify(self.context, self.image, candidates={"shop_main"}) == "shop_main"
+        self.last_shop_page = "main" if main else None
+        return main
+
+    # The upstream handler calls these internally and ignores False.
+    def enter_shopping(self):
+        if not super().enter_shopping():
+            if self.current_shop_page(required="shopping") == "shopping":
+                return True
+            raise ShopNavigationFailed("enter_shopping", observed_page=self.last_shop_page)
+        return True
+
+    def back_to_main_page(self):
+        if not super().back_to_main_page():
+            if self.current_shop_page(required="main") == "main":
+                return True
+            raise ShopNavigationFailed("back_to_main_page", observed_page=self.last_shop_page)
+        return True
+
+    def current_shop_page(self, *, required):
+        """Confirm a required page in one read window, without further input."""
+        def observe(image):
+            self.image = image
+            page = classify(self.context, image, candidates={"shop", "shop_main"})
+            self.last_shop_page = {"shop": "shopping", "shop_main": "main"}.get(page)
+            return self.last_shop_page if self.last_shop_page == required else None
+
+        return read_until(self.context, observe, initial_image=self.image)
+
+
+def run_model_shop(action_handler, context, argv, runtime):
+    tracker = runtime.require_tracker()
+    data = action_handler._init_data(context, argv.node_name)
+    interactor = ModelShopInteractor(context, on_wallet=runtime.observe_wallet)
+    handler = ObservedShopHandler(interactor, data, runtime.collector)
+    refresh_before = None
+    failed_note_slots = set()
+
+    def stop_for_missing(missing, *, reason="shop_observation_incomplete", **observed):
+        if not context.tasker.stopping:
+            runtime.stop_model(context, reason, phase="shop", missing=missing,
+                observed_coins=data.current_coin if data.current_coin >= 0 else None,
+                observed_refresh_remaining=data.refresh_remaining if data.refresh_remaining >= 0 else None,
+                observed_enhancement_cost=(data.current_enhancement_cost
+                                           if data.current_enhancement_cost >= 0 else None), **observed)
+        return False
+
+    def stop_after_failed_action(action, *, navigation=None):
+        if context.tasker.stopping:
+            return False
+        # The failed operation already used its read window. Keep its last
+        # observation instead of starting another page or wallet wait.
+        page = navigation.observed_page if navigation is not None else interactor.last_shop_page
+        if page not in {"shopping", "main"}:
+            page = None
+        if (action == "RESTOCK" and handler.refresh_attempted is True
+                and refresh_before is not None and data.current_coin >= 0
+                and refresh_before[0] - data.current_coin == refresh_before[1]):
+            tracker.state = replace(tracker.state, restocks=max(0, refresh_before[2] - 1),
+                                    coins=data.current_coin)
+        missing = [action.lower() + "_confirmation"]
+        if action == "RESTOCK":
+            missing += data.goods_missing
+            if data.current_coin < 0:
+                missing.append("current_coin")
+            if data.refresh_remaining_observed > 0 and data.refresh_cost <= 0:
+                missing.append("refresh_cost")
+        return stop_for_missing(missing,
+                                reason="shop_action_unconfirmed", observed_shop_page=page)
+
+    if not handler.read_main_page_info():
+        return stop_for_missing(["shop_type"])
+
+    def read_goods():
+        controls = {"refresh_exhausted": True} if tracker.state.restocks == 0 else {}
+        handler.read_goods_page_info(**controls)
+        return ((["current_coin"] if data.current_coin < 0 else []) + data.goods_missing
+                + (["refresh_remaining"] if not 0 <= data.refresh_remaining <= MAX_SHOP_RESTOCKS else [])
+                + (["refresh_cost"] if data.refresh_remaining > 0 and data.refresh_cost <= 0 else []))
+
+    try:
+        missing = read_goods()
+    except ShopNavigationFailed as error:
+        return stop_after_failed_action("OPEN_SHOP", navigation=error)
+    shopping_page = True
+    if missing or context.tasker.stopping:
+        return stop_for_missing(missing)
+    try:
+        tracker.observe_route("SHOP_UNSEEN", data.current_coin)
+    except ValueError as error:
+        return stop_for_missing(["route"], reason="shop_route_unresolved", observed_error=str(error))
+    while not context.tasker.stopping:
+        if not runtime.model_ready(context):
+            return stop_for_missing(["model_state"])
+        state = tracker.state
+        missing = ((["current_coin"] if data.current_coin < 0 else []) + data.goods_missing
+                   + (["refresh_remaining"] if not 0 <= data.refresh_remaining <= MAX_SHOP_RESTOCKS else [])
+                   + (["refresh_cost"] if data.refresh_remaining > 0 and data.refresh_cost <= 0 else []))
+        if missing:
+            return stop_for_missing(missing)
+        if not tracker.decision_route_ready:
+            return stop_for_missing(["confirmed_route_position"], reason="shop_model_inputs_unconfirmed")
+        if not tracker.identity_pools.available:
+            return stop_for_missing(["complete_pool_catalogue"], reason="shop_model_inputs_unconfirmed")
+        cost = data.current_enhancement_cost
+        if cost < 0:
+            if data.estimated_enhancement_cost is None:
+                data.estimated_enhancement_cost = 0 if state.freeEnhance else sim.PRICES[state.paidIndex]
+                runtime.collector.emit("runtime_recovery", reason="enhancement_cost_unreadable",
+                    recognition_status="estimated", continuation_basis="shop_enhancement_history",
+                    estimated_enhancement_cost=data.estimated_enhancement_cost,
+                    shop_visit_id=handler.shop_visit_id, stock_scan_id=runtime.collector.stock_scan_id,
+                    continued=True)
+            cost = data.estimated_enhancement_cost
+        goods, candidates, slots = {}, [], []
+        for slot, item in enumerate(data.items, 1):
+            slot = getattr(item, "grid_num", slot)
+            goods[slot] = item
+            slots.append(dict(slot=slot, internal_name=item.internal_name, quantity=getattr(item, "quantity", 1),
+                              price=item.price, bought=item.bought, trekker_specified=item.trekker_specified))
+            if not item.bought and 0 < item.price <= data.current_coin:
+                candidates.append(Action("BUY", index=slot, price=item.price, key=f"shop_slot_{slot}"))
+        if cost <= data.current_coin and any(row[3] < MAX_POTENTIAL_LEVEL for row in state.H):
+            candidates.append(Action("ENHANCE", price=cost))
+        if data.refresh_remaining > 0 and 0 < data.refresh_cost <= data.current_coin:
+            candidates.append(Action("RESTOCK", price=data.refresh_cost))
+        candidates.append(Action("LEAVE"))
+        restocks = data.refresh_remaining
+        tracker.state = replace(state, coins=data.current_coin,
+                                restocks=restocks,
+                                source=None, offer=())
+        allow_note_buying = getattr(getattr(runtime, "model", None), "note_buying_enabled", False) is True
+        note_ctx_fn = getattr(runtime, "current_note_context", None)
+        note_context = note_ctx_fn(context) if callable(note_ctx_fn) else None
+        if not isinstance(note_context, dict):
+            note_context = None
+        shop_payload = {
+            "candidates": sim.to_jsonable(candidates), "visible_items": slots,
+            "stock_read_complete": not data.goods_missing,
+            "enhancement_cost": cost, "refresh_cost": data.refresh_cost,
+            "refresh_remaining": data.refresh_remaining,
+            "effective_global_restocks": restocks,
+            "refresh_remaining_basis": getattr(data, "refresh_remaining_basis", "ocr"),
+            "allow_note_buying": allow_note_buying,
+            "failed_note_slots": sorted(failed_note_slots),
+        }
+        if note_context is not None:
+            shop_payload["note_context"] = note_context
+        cache_shop_fn = getattr(tracker, "cache_shop_visible_items", None)
+        if callable(cache_shop_fn):
+            cache_shop_fn(slots)
+        decision_context = runtime.decision_context("shop", shop_payload)
+        prepared = runtime.model.prepare_actions(tracker.state, candidates, decision_context)
+        tracker.state = prepared.state
+        paid_index = tracker.state.paidIndex
+        action = tracker.choose(prepared.actions, decision_context=decision_context)
+        if action.kind == "LEAVE":
+            clear_shop_fn = getattr(tracker, "clear_shop_visible_items", None)
+            if callable(clear_shop_fn):
+                clear_shop_fn()
+            if shopping_page:
+                interactor.back_to_main_page()
+            # The simulator advances directly to END when no route nodes remain.
+            next_phase = "END" if tracker.state.node > len(sim.ROUTE) else tracker.state.shopReturnPhase
+            tracker.state = replace(tracker.state, phase=next_phase,
+                                    source=None, stock=sim.EMPTY_STOCK,
+                                    paidIndex=0, firstInitial=False)
+            return True
+        if action.kind == "RESTOCK":
+            refresh_before = (data.current_coin, data.refresh_cost, tracker.state.restocks)
+            try:
+                refreshed = handler.refresh()
+            except ShopNavigationFailed as error:
+                return stop_after_failed_action("RESTOCK", navigation=error)
+            if not refreshed or context.tasker.stopping:
+                return stop_after_failed_action("RESTOCK")
+            clear_shop_fn = getattr(tracker, "clear_shop_visible_items", None)
+            if callable(clear_shop_fn):
+                clear_shop_fn()
+            tracker.state = replace(tracker.state, restocks=max(0, tracker.state.restocks - 1),
+                                    firstInitial=False)
+            failed_note_slots.clear()
+            # refresh() retains the complete shelf from its two matching frames.
+            shopping_page = True
+            continue
+        if action.kind == "ENHANCE":
+            before_enhance = tracker.state
+            staged_enhance = replace(before_enhance, freeEnhance=False,
+                                    paidIndex=paid_index if cost == 0 else min(len(sim.PRICES) - 1, paid_index + 1),
+                                    source=sim.Source("regular", "any", 0, "SHOP", False))
+            tracker.state = staged_enhance
+            try:
+                enhanced = handler._enhance()
+            except ShopNavigationFailed as error:
+                if tracker.state == staged_enhance:
+                    tracker.state = before_enhance
+                return stop_after_failed_action("ENHANCE_NAVIGATION", navigation=error)
+            if not enhanced:
+                if tracker.state == staged_enhance:
+                    tracker.state = before_enhance
+                return stop_after_failed_action("ENHANCE")
+            # Enhancement keeps the shelf unchanged and updates coin/cost on the main page.
+            shopping_page = False
+            continue
+        if not shopping_page:
+            try:
+                interactor.enter_shopping()
+            except ShopNavigationFailed as error:
+                return stop_after_failed_action("OPEN_SHOP", navigation=error)
+            shopping_page = True
+        slot = prepared.action_slots.get(action.key or sim.action_key(action), action.index)
+        item = goods[slot]
+        if action.kind == "BUY_NOTE":
+            transaction = dict(operation_id=uuid.uuid4().hex, stock_scan_id=runtime.collector.stock_scan_id,
+                               item=snapshot(item), source_type="note")
+            before_coin = data.current_coin
+            ledger_before = getattr(getattr(runtime, "notes", None), "ledger", None)
+            rev_before = getattr(ledger_before, "revision", None)
+            get_node_fn = getattr(context, "get_node_data", None)
+            raw_close_node = get_node_fn("星塔_点击空白处关闭_agent") if callable(get_node_fn) else None
+            raw_close_reco = raw_close_node.get("recognition") if isinstance(raw_close_node, dict) else None
+            if isinstance(raw_close_reco, dict) and raw_close_reco.get("type"):
+                close_reco = deepcopy(raw_close_reco)
+            else:
+                close_reco = {
+                    "type": "OCR",
+                    "param": {
+                        "expected": ["点击", "继续", "处关闭", "タップして", "続ける"],
+                        "roi": [470, 560, 340, 130],
+                    },
+                }
+            override = {
+                **purchase_override(item),
+                # 内联纯 Click 弹窗关闭节点，彻底绕开全局 stella_note_continue（避免 10~13s 找楼层卡死与假战斗污染），
+                # 同时严禁进入潜能选择页。
+                "星塔_神经网络_商店购买关闭弹窗": {
+                    "recognition": close_reco,
+                    "action": {"type": "Click"},
+                    "post_delay": 500,
+                },
+                "星塔_节点_商店_购物_购买道具_确认购买_agent": {
+                    "next": [
+                        "星塔_节点_商店_确认处于购物界面_agent",
+                        "[JumpBack]星塔_神经网络_商店购买关闭弹窗",
+                    ]
+                },
+            }
+            with runtime.session.purchase_wallet_capture(transaction["operation_id"]) as wallet_evidence:
+                runtime.collector.emit("purchase_attempt", phase="before", coins=before_coin,
+                    wallet_before_observation_id=(wallet_evidence["before_wallet"] or {}).get("observation_id"),
+                    **transaction)
+                with runtime.session.action_scope(**transaction), runtime.collector.capture("purchase", **transaction):
+                    failure = None
+                    try:
+                        result = context.run_task("星塔_节点_商店_购物_购买道具_agent", override)
+                    except Exception as error:
+                        failure = error
+                        result = None
+                    pipeline_succeeded = bool(result and result.status.succeeded) if failure is None else False
+                    if not context.tasker.stopping:
+                        interactor.update_image()
+                        handler.read_goods_page_info(enter_shopping=False,
+                            refresh_exhausted=tracker.state.restocks == 0)
+                fields = purchase_wallet_evidence(transaction["operation_id"], item.price,
+                    wallet_evidence["wallets"], before_wallet=wallet_evidence["before_wallet"],
+                    pipeline_wallet=runtime.session.current_wallet_observation)
+                after_item = next(
+                    (it for idx, it in enumerate(data.items, 1) if getattr(it, "grid_num", idx) == slot),
+                    None,
+                )
+                coin_debited = (
+                    data.current_coin >= 0 and before_coin >= 0 and before_coin - data.current_coin == item.price
+                )
+                slot_bought = bool(after_item is not None and after_item.bought)
+                succeeded = bool(pipeline_succeeded and (coin_debited or slot_bought))
+                purchased = bool(succeeded or coin_debited)
+                runtime.collector.emit("purchase_result", phase="after", success=succeeded,
+                    pipeline_succeeded=pipeline_succeeded, reward_committed=purchased,
+                    **fields, **transaction)
+                if failure is not None:
+                    raise failure
+                if context.tasker.stopping:
+                    return False
+                if purchased:
+                    item.bought = True
+                    if after_item is not None:
+                        after_item.bought = True
+                    mark_shop_fn = getattr(tracker, "mark_shop_item_bought", None)
+                    if callable(mark_shop_fn):
+                        mark_shop_fn(slot, internal_name=item.internal_name, price=item.price)
+                    ledger_after = getattr(getattr(runtime, "notes", None), "ledger", None)
+                    rev_after = getattr(ledger_after, "revision", None)
+                    if rev_after == rev_before:
+                        record_fn = getattr(runtime, "record_shop_note_purchase", None)
+                        if callable(record_fn):
+                            record_fn(item.internal_name, getattr(item, "quantity", 5))
+                else:
+                    failed_note_slots.add(slot)
+                    if hasattr(runtime, "logger"):
+                        runtime.logger.warning(
+                            "[联合模型] 商店音符槽位 %s (%s) 未确认扣款，本轮跳过以防卡死",
+                            slot, item.internal_name,
+                        )
+            shopping_page = True
+            continue
+        source = "specified_drink" if item.trekker_specified else "drink"
+        transaction = dict(operation_id=uuid.uuid4().hex, stock_scan_id=runtime.collector.stock_scan_id,
+                           item=snapshot(item), source_type=source)
+        before_coin = data.current_coin
+        purchase = dict(operation_id=transaction["operation_id"], source_type=source,
+                        item=item, committed=False)
+        tracker.pending_shop_purchase = purchase
+        override = {
+            **purchase_override(item),
+            # Wait for the reward instead of accepting the shelf behind it.
+            "星塔_节点_商店_购物_购买道具_确认购买_agent": {
+                "next": ["星塔_节点_进入潜能选择_agent"]},
+            "星塔_节点_选择潜能_agent": {"attach": {"reserved_coin": 0, "potential_source": source}},
+        }
+        with runtime.session.purchase_wallet_capture(transaction["operation_id"]) as wallet_evidence:
+            runtime.collector.emit("purchase_attempt", phase="before", coins=before_coin,
+                wallet_before_observation_id=(wallet_evidence["before_wallet"] or {}).get("observation_id"),
+                **transaction)
+            with runtime.session.action_scope(**transaction), runtime.collector.capture("purchase", **transaction):
+                failure = None
+                try:
+                    result = context.run_task("星塔_节点_商店_购物_购买道具_agent", override)
+                except Exception as error:
+                    failure = error
+                    result = None
+                finally:
+                    tracker.pending_shop_purchase = None
+                pipeline_succeeded = bool(result and result.status.succeeded) if failure is None else None
+                succeeded = pipeline_succeeded and purchase["committed"]
+                if succeeded and not context.tasker.stopping:
+                    interactor.update_image()
+                    shopping_page = purchase.get("return_page") != BY_NAME["shop_main"].node
+                    if shopping_page:
+                        handler.read_goods_page_info(enter_shopping=False,
+                            refresh_exhausted=tracker.state.restocks == 0)
+                    else:
+                        handler.read_main_page_info(read_coin=True)
+            fields = purchase_wallet_evidence(transaction["operation_id"], item.price,
+                wallet_evidence["wallets"], before_wallet=wallet_evidence["before_wallet"],
+                pipeline_wallet=runtime.session.current_wallet_observation)
+            runtime.collector.emit("purchase_result", phase="after", success=succeeded,
+                pipeline_succeeded=pipeline_succeeded, reward_committed=purchase["committed"],
+                **fields, **transaction)
+            if failure is not None:
+                raise failure
+            if context.tasker.stopping:
+                return False
+            if not succeeded:
+                return stop_for_missing(["purchase_confirmation"], reason="shop_action_unconfirmed")
+            if purchase.get("return_page") == BY_NAME["shop_main"].node:
+                shopping_page = False
+    return False

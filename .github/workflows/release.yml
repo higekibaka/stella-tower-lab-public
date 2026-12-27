@@ -1,0 +1,193 @@
+name: Release (Draft)
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version tag (e.g. v4.0.0)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-draft-release:
+    name: Build Windows x64 Release & Create Draft
+    runs-on: windows-latest
+    env:
+      OMP_NUM_THREADS: "2"
+      MKL_NUM_THREADS: "2"
+      TORCH_NUM_THREADS: "2"
+      CUDA_VISIBLE_DEVICES: ""
+    steps:
+      - name: Resolve and validate release version
+        shell: pwsh
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_VERSION: ${{ inputs.version }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          if ($env:EVENT_NAME -eq "workflow_dispatch") {
+            $ver = "$env:INPUT_VERSION".Trim()
+          } else {
+            $ver = "$env:REF_NAME".Trim()
+          }
+          if (-not ($ver -match '^v[0-9A-Za-z._-]+$')) {
+            Write-Error "Invalid release version '$ver'. Expected tag starting with 'v' (e.g. v4.0.0)."
+            exit 1
+          }
+          "RELEASE_VERSION=$ver" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          Write-Host "Resolved release version: $ver"
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install zero-torch test dependencies
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install numpy pytest
+          python -c "import importlib.util, sys; sys.exit(1 if importlib.util.find_spec('torch') else 0)"
+
+      - name: Initialize MSVC Developer Command Prompt (x64)
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Build native C++17 DLLs (strict no-VEX scalar fallback)
+        shell: pwsh
+        run: |
+          python scripts/build_native.py --target all --out-dir stellalab/csrc --compiler msvc --verify-no-vex --strict-verify
+
+      - name: Run zero-torch pytest suite
+        shell: pwsh
+        run: |
+          python -m pytest tests -q --tb=short
+
+      - name: Package drop-in release archives (skipping large .npz weights)
+        shell: pwsh
+        run: |
+          python scripts/package_release.py --version "$env:RELEASE_VERSION" --dll-path stellalab/csrc/stella_sim_native.dll --fast-dll-path stellalab/csrc/stella_fast.dll --out-dir dist/release --skip-weights
+
+      - name: Stage standalone DLLs, verify SHA256SUMS.txt, and render release body
+        shell: pwsh
+        run: |
+          @'
+          from pathlib import Path
+          import json
+          import os
+          import sys
+
+          version = os.environ["RELEASE_VERSION"]
+          out_dir = Path("dist/release")
+          out_dir.mkdir(parents=True, exist_ok=True)
+
+          # Ensure expected drop-in zips, DLLs, manifest, and SHA256SUMS.txt exist and match manifest counts
+          expected_artifacts = [
+              f"stella-maa-dropin-{version}-win-x64.zip",
+              f"stella-maa-dropin-{version}-pure-py.zip",
+              "stella_sim_native.dll",
+              "stella_fast.dll",
+              "release_manifest.json",
+              "SHA256SUMS.txt",
+          ]
+          missing_artifacts = [
+              name for name in expected_artifacts
+              if not (out_dir / name).is_file() or (out_dir / name).stat().st_size == 0
+          ]
+          if missing_artifacts:
+              sys.exit(f"Missing expected release artifacts in dist/release: {missing_artifacts}")
+
+          manifest = json.loads((out_dir / "release_manifest.json").read_text(encoding="utf-8"))
+          sums_lines = [ln.strip() for ln in (out_dir / "SHA256SUMS.txt").read_text(encoding="utf-8").splitlines() if ln.strip()]
+          if len(sums_lines) != 4 or int(manifest.get("sha256sums_entries", -1)) != 4:
+              sys.exit(
+                  f"Expected 4 draft SHA256SUMS entries (2 ZIP + 2 DLL), got lines={len(sums_lines)}, "
+                  f"manifest.sha256sums_entries={manifest.get('sha256sums_entries')}"
+              )
+
+          # Render Draft Release notes with explicit maintainer checklist for the 4 large .npz weights
+          import textwrap
+
+          bs = chr(92)
+          body = textwrap.dedent(
+              f"""\
+              ## Stella Tower Lab `{version}` (Draft Release)
+
+              This draft release was built cleanly on GitHub Actions (`windows-latest`, MSVC x64, Python 3.12, zero PyTorch):
+              - Compiled `stella_sim_native.dll` (ABI v3) and `stella_fast.dll` with `--verify-no-vex --strict-verify` (AVX2+FMA fused path + 0-VEX scalar fallback verified via `dumpbin`).
+              - Passed full zero-PyTorch `pytest` test suite.
+              - Packaged self-contained MaaStellaSora drop-in archives (`stella-maa-dropin-{version}-win-x64.zip` with DLL and `stella-maa-dropin-{version}-pure-py.zip` without DLL), standalone DLLs, `release_manifest.json`, and `SHA256SUMS.txt`.
+              - Each drop-in zip bundles `joint_engine/*` plus the **7 MIT-adapted `MaaStellaSora` host integration files** (`value_model.py`, `shop.py`, `maa_hook.py`, `settlement_reader.py`, `potential_adapter.py`, `observation.py`, `decision_log.py`; baseline `MaaStellaSora` commit `e649527`), `README_zh.md`, `LICENSE`, and `THIRD_PARTY_NOTICES.md`.
+
+              > **User Install Reminder**: Before extracting a drop-in zip into `<MaaStellaSora>/agent/custom/climb_tower_neural/`, back up the 7 original host files listed above so you can cleanly roll back at any time (see `docs/MAA_DROPIN_GUIDE.md`).
+
+              ### Maintainer Pre-Publish Checklist (Large `.npz` Weights)
+
+              Large model weights are intentionally excluded from Git history and must be uploaded manually to this Draft Release before publishing, with their SHA256 entries appended to `SHA256SUMS.txt`:
+
+              | Weight File | Size (Bytes) | Expected SHA256 |
+              | --- | ---: | --- |
+              | `stella_universal_joint_v4.npz` | 36,445,706 | `016c68f863ed65245a6833917d7d259c4f298363bc5ef6a36d139583888eec48` |
+              | `stella_light_dust_rsi_v4.npz` | 36,427,222 | `7743a133cee9b95a34beb722a29a0315a49c167f64ea862355e2b7272b4ec28f` |
+              | `stella_rollout_tiny_univ_v4.npz` | 2,246,194 | `8c1071637890c19c3d1bc8bd6699b0cb1ccbfe6f7cc35c9b673a68af01868d7a` |
+              | `stella_rollout_tiny_ld_v4.npz` | 2,246,182 | `d8c06e9ba9ac06bdac09315de33b876cc714fafba2c75726365d75c38bb449fc` |
+
+              ```bash
+              # 1. Verify local weights and upload all 4 .npz files to the draft release
+              gh release upload {version} {bs}
+                stella_universal_joint_v4.npz {bs}
+                stella_light_dust_rsi_v4.npz {bs}
+                stella_rollout_tiny_univ_v4.npz {bs}
+                stella_rollout_tiny_ld_v4.npz
+
+              # 2. Seal dist/release with all 8 SHA256 entries (2 ZIP + 2 DLL + 4 NPZ) and re-upload manifest + SHA256SUMS
+              python scripts/package_release.py --version {version} --finalize-dir dist/release --exports-dir <weights_dir>
+              gh release upload {version} dist/release/SHA256SUMS.txt dist/release/release_manifest.json --clobber
+              ```
+
+              ### Attributions & License
+              - Licensed under the **MIT License** (see `LICENSE` and `THIRD_PARTY_NOTICES.md`).
+              - Warm-started from `Cadenza-II` (`dango636/StellaSora-Tower-Research`, MIT) and designed for `MaaStellaSora` (MIT).
+              """
+          )
+          (out_dir / "RELEASE_BODY.md").write_text(body, encoding="utf-8", newline="\n")
+          print("Release staging complete:", [p.name for p in sorted(out_dir.iterdir())])
+          '@ | python -
+
+      - name: Upload release bundle as workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: stella-release-${{ env.RELEASE_VERSION }}
+          path: |
+            dist/release/*.zip
+            dist/release/*.dll
+            dist/release/SHA256SUMS.txt
+            dist/release/release_manifest.json
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Create Draft GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.RELEASE_VERSION }}
+          name: "Stella Tower Lab ${{ env.RELEASE_VERSION }}"
+          draft: true
+          prerelease: false
+          generate_release_notes: false
+          body_path: dist/release/RELEASE_BODY.md
+          fail_on_unmatched_files: true
+          files: |
+            dist/release/*.zip
+            dist/release/*.dll
+            dist/release/SHA256SUMS.txt
+            dist/release/release_manifest.json

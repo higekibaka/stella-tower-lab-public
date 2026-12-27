@@ -1,0 +1,177 @@
+{
+  "enabled": true,
+  "model_profile": "universal",
+  "checkpoints": {
+    "universal": "../models/stella_universal_joint_v4.npz",
+    "light_dust_special": "../models/stella_light_dust_rsi_v4.npz",
+    "light_dust_afk": "../models/stella_light_dust_rsi_v4.npz",
+    "universal_v4": "../models/stella_universal_joint_v4.npz",
+    "light_dust_v4": "../models/stella_light_dust_rsi_v4.npz",
+    "universal_v2": "../models/stella_universal_joint_v2.npz",
+    "light_dust_v2": "../models/stella_light_dust_rsi_v2.npz",
+    "light_dust_special_v2": "../models/stella_light_dust_rsi_v2.npz",
+    "universal_v1": "../models/stella_universal_joint_v1.npz",
+    "light_dust_special_v1": "../models/stella_light_dust_special_v1.npz"
+  },
+  "tiny_rollout_npz": "../models/stella_rollout_tiny_univ_v4.npz",
+  "tiny_rollout_checkpoints": {
+    "universal": "../models/stella_rollout_tiny_univ_v4.npz",
+    "universal_v4": "../models/stella_rollout_tiny_univ_v4.npz",
+    "light_dust_special": "../models/stella_rollout_tiny_ld_v4.npz",
+    "light_dust_afk": "../models/stella_rollout_tiny_ld_v4.npz",
+    "light_dust_v4": "../models/stella_rollout_tiny_ld_v4.npz",
+    "universal_v2": null,
+    "light_dust_v2": null,
+    "light_dust_special_v2": null,
+    "universal_v1": null,
+    "light_dust_special_v1": null
+  },
+  "pot_budget": 5,
+  "note_budget": 15,
+  "prefer_grad_prob_weight": 0.0,
+  "enable_shop_note_buying": true,
+  "enable_lookahead": false,
+  "lookahead_mode": "event_and_f20_shop",
+  "online_search": {
+    "enabled": true,
+    "preset": "v4_tiny_500ms",
+    "tiny_rollout_npz": "../models/stella_rollout_tiny_univ_v4.npz",
+    "budget_ms": 500,
+    "safety_margin_ms": 25,
+    "num_threads": 4,
+    "precision": "fp32",
+    "min_floor": 19,
+    "use_f20_exact": true,
+    "force_include_lv0_must6": true,
+    "enabled_phases": [
+      "PAGE",
+      "ENHANCE_PAGE",
+      "SHOP"
+    ],
+    "allow_timeout_override": false,
+    "profile_overrides": {
+      "universal": {
+        "preset": "v4_tiny_500ms",
+        "budget_ms": 500,
+        "safety_margin_ms": 25,
+        "use_f20_exact": true,
+        "tiny_rollout_npz": "../models/stella_rollout_tiny_univ_v4.npz"
+      },
+      "universal_v4": {
+        "preset": "v4_tiny_500ms",
+        "budget_ms": 500,
+        "safety_margin_ms": 25,
+        "use_f20_exact": true,
+        "tiny_rollout_npz": "../models/stella_rollout_tiny_univ_v4.npz"
+      },
+      "light_dust_special": {
+        "preset": "v4_tiny_500ms",
+        "budget_ms": 500,
+        "safety_margin_ms": 25,
+        "use_f20_exact": true,
+        "tiny_rollout_npz": "../models/stella_rollout_tiny_ld_v4.npz"
+      },
+      "light_dust_v4": {
+        "preset": "v4_tiny_500ms",
+        "budget_ms": 500,
+        "safety_margin_ms": 25,
+        "use_f20_exact": true,
+        "tiny_rollout_npz": "../models/stella_rollout_tiny_ld_v4.npz"
+      },
+      "light_dust_afk": {
+        "preset": "v4_tiny_2ply_afk_2000ms",
+        "budget_ms": 2000,
+        "safety_margin_ms": 40,
+        "use_f20_exact": true,
+        "tiny_rollout_npz": "../models/stella_rollout_tiny_ld_v4.npz"
+      },
+      "universal_v2": {
+        "preset": "f19_20_hybrid_500ms",
+        "budget_ms": 500,
+        "safety_margin_ms": 30,
+        "use_f20_exact": false,
+        "tiny_rollout_npz": null
+      },
+      "light_dust_v2": {
+        "preset": "f19_20_hybrid_500ms",
+        "budget_ms": 500,
+        "safety_margin_ms": 30,
+        "use_f20_exact": false,
+        "tiny_rollout_npz": null
+      },
+      "light_dust_special_v2": {
+        "preset": "f19_20_hybrid_500ms",
+        "budget_ms": 500,
+        "safety_margin_ms": 30,
+        "use_f20_exact": false,
+        "tiny_rollout_npz": null
+      },
+      "universal_v1": {
+        "preset": "f19_20_hybrid_500ms",
+        "budget_ms": 500,
+        "safety_margin_ms": 30,
+        "use_f20_exact": false,
+        "tiny_rollout_npz": null
+      },
+      "light_dust_special_v1": {
+        "preset": "f19_20_hybrid_500ms",
+        "budget_ms": 500,
+        "safety_margin_ms": 30,
+        "use_f20_exact": false,
+        "tiny_rollout_npz": null
+      }
+    },
+    "presets": {
+      "f19_20_hybrid_500ms": {
+        "budget_ms": 500,
+        "safety_margin_ms": 30,
+        "min_floor": 19,
+        "use_f20_exact": false,
+        "uses_tiny_rollout": false
+      },
+      "f18_20_hybrid_500ms": {
+        "budget_ms": 500,
+        "safety_margin_ms": 30,
+        "min_floor": 18,
+        "use_f20_exact": false,
+        "uses_tiny_rollout": false
+      },
+      "afk_f19_20_2000ms": {
+        "budget_ms": 2000,
+        "safety_margin_ms": 40,
+        "min_floor": 19,
+        "use_f20_exact": false,
+        "uses_tiny_rollout": false
+      },
+      "v4_tiny_500ms": {
+        "budget_ms": 500,
+        "safety_margin_ms": 25,
+        "min_floor": 19,
+        "use_f20_exact": true,
+        "uses_tiny_rollout": true
+      },
+      "v4_tiny_2ply_500ms": {
+        "budget_ms": 500,
+        "safety_margin_ms": 25,
+        "min_floor": 19,
+        "use_f20_exact": true,
+        "uses_tiny_rollout": true,
+        "two_ply": true
+      },
+      "v4_tiny_2ply_afk_2000ms": {
+        "budget_ms": 2000,
+        "safety_margin_ms": 40,
+        "min_floor": 19,
+        "use_f20_exact": true,
+        "uses_tiny_rollout": true,
+        "two_ply": true
+      }
+    }
+  },
+  "early_reset": {
+    "enabled": false,
+    "floor": 11,
+    "threshold": 0.25
+  },
+  "print_postrun_plan": true
+}
