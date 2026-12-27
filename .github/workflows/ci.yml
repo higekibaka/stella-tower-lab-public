@@ -58,8 +58,6 @@ jobs:
 
           # 4. Scan text files for forbidden local paths / private identifiers
           # Constructed dynamically so this workflow itself never embeds literal matches.
-          # Note: Do not add JSON-escaped double-backslash Windows home-dir patterns because
-          # verbatim upstream data/NoteRules.json contains upstream build-host metadata paths.
           bs = chr(92)
           forbidden_tokens = [
               ("local-workspace-win", ("o:" + bs + "ai").lower()),
@@ -69,7 +67,9 @@ jobs:
               ("local-maa-win-json", ("o:" + bs + bs + "maa" + "stellasora").lower()),
               ("local-maa-posix", ("o:" + "/" + "maa" + "stellasora").lower()),
               ("windows-users-win", ("c:" + bs + "users" + bs).lower()),
+              ("windows-users-win-json", ("c:" + bs + bs + "users" + bs + bs).lower()),
               ("windows-users-posix", ("c:" + "/" + "users" + "/").lower()),
+              ("yostar-games-path", "yostar" + "games"),
               ("local-user-id", "389" + "87"),
           ]
 

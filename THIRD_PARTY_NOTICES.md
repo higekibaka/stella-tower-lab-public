@@ -16,7 +16,7 @@ It builds directly upon upstream open-source research, pretrained value checkpoi
     - Source checkpoint SHA256: `083f54d5408fe4d13d67e3d7c225ffa8db6a2555b88486e2d7f73c4855f64de4`
   - **Frozen Trainer Release Archive** (`release:cadenza-ii/asset-775987176`, `Cadenza-II-trainer.zip`, internal archive root `Cadenza-II/`):
     - Archive SHA256: `391ec9878e39713b6ccf0d155aff7015264e0687bc5b4671c5acc2267785e906`
-    - All **39** bundled `Cadenza-II` files in §3.1 (`data/NoteRules.json`, extracted verbatim from `Cadenza-II/ReverseEngineering/data/NoteRules.json`) and §3.2 (`stellalab/_vendor/{integrated_r3,stella}/**`, extracted from `Cadenza-II/NeuralNetwork/trainer/**`) originate from this frozen release archive.
+    - All **39** bundled `Cadenza-II` files in §3.1 (`data/NoteRules.json`, extracted from `Cadenza-II/ReverseEngineering/data/NoteRules.json` with non-runtime build-host metadata keys removed) and §3.2 (`stellalab/_vendor/{integrated_r3,stella}/**`, extracted from `Cadenza-II/NeuralNetwork/trainer/**`) originate from this frozen release archive.
   - **MaaStellaSora Pure-NumPy Export** (`models/v2.npz`):
     - File SHA256: `fddfdad9b82757e1c4f7bff367d2597517e0b4bfbe5b72332465719c9904d4dd`
     - Parameter SHA256: `98b28c751af6c564588ebc51c0e2481b36e6634c1043281a30cae55b3c392c1e`
@@ -98,22 +98,24 @@ This repository bundles **63 minimal MIT-licensed upstream files** from the two 
 - `git:e649527:<repo-path>` denotes a file from `MaaStellaSora/MaaStellaSora` commit `e649527db59079ba7966c425bc27e7ea23a23cce`.
 - Line-ending note: `Upstream SHA256 (first 16)` digests in §3.1～§3.4 are recorded against the verbatim upstream archive / Windows checkout bytes, whereas this repository's `.gitattributes` (`* text=auto eol=lf`) normalizes working-tree text line endings to LF on Git checkout. In §3.5 below, both LF-normalized (Git blob / `eol=lf`) and Windows CRLF full 64-character SHA256 digests are listed for the 7 stock host files, and `scripts/install_dropin.py` accepts both.
 
-**Adaptation summary (54 verbatim, 9 adapted)**:
+**Adaptation summary (53 verbatim, 10 adapted)**:
+- **1 metadata-stripping adaptation** under `data/`:
+  - `data/NoteRules.json`: removes non-runtime top-level build-host metadata keys (`"reviewed_pr"`, `"sources"`) at the upstream author's request; all remaining keys and rule data are kept unchanged from upstream `afd808078db3c404` (LF-normalized).
 - **2 minimal path-resolution adaptations** under `stellalab/_vendor/stella/`:
   - `stellalab/_vendor/stella/note_rules.py`: resolves the default `NoteRules.json` path via `STELLA_NOTE_RULES_PATH` or repo-local `data/NoteRules.json` (instead of an external checkout path).
   - `stellalab/_vendor/stella/joint_current/contract.py`: resolves repo-local `data/NoteRules.json` and tolerates absent `Background/*.md` documentation files.
 - **7 host-integration adaptations** under `maa_dropin/host_overlay/` (baseline `MaaStellaSora` `git:e649527`): `value_model.py`, `shop.py`, `maa_hook.py`, `settlement_reader.py`, `potential_adapter.py`, `observation.py`, and `decision_log.py` wire `joint_engine` activation, `BUY_NOTE`, runtime configuration, observability fields, and post-run settlement advice into `MaaStellaSora`.
-- All remaining **54 files** are bundled verbatim from their upstream MIT sources.
+- All remaining **53 files** are bundled verbatim from their upstream MIT sources.
 
 ### 3.1 `dango636/StellaSora-Tower-Research` (`Cadenza-II`) — Static Rule Data (1 file)
 
 License: `MIT` (`Copyright (c) 2026 dango636`)
 
-> Provenance clarification: `data/NoteRules.json` (full SHA256 `afd808078db3c404893526df35e536aaffac4f460f307b077e33eb7767f41c2c`) is bundled verbatim from `Cadenza-II/ReverseEngineering/data/NoteRules.json` inside the `cadenza-ii` Release frozen trainer archive (`asset-775987176`) so that rule IDs match the vendored `Cadenza-II` trainer runtime in §3.2. In the upstream repository commit `git:1d1946b3375849b318bed79cc43c0f3d69470802`, the rule catalog directory was reorganized to `Research/data/NoteRules.json`.
+> Provenance clarification: `data/NoteRules.json` is derived from `Cadenza-II/ReverseEngineering/data/NoteRules.json` (full upstream SHA256 `afd808078db3c404893526df35e536aaffac4f460f307b077e33eb7767f41c2c`) inside the `cadenza-ii` Release frozen trainer archive (`asset-775987176`) so that rule IDs match the vendored `Cadenza-II` trainer runtime in §3.2; only the non-runtime top-level keys `"reviewed_pr"` and `"sources"` are removed (at the upstream author's request), leaving the rule body unchanged. In the upstream repository commit `git:1d1946b3375849b318bed79cc43c0f3d69470802`, the rule catalog directory was reorganized to `Research/data/NoteRules.json`.
 
 | Local Path in This Repository | Upstream Provenance & Path | Status | Upstream SHA256 (first 16) |
 | --- | --- | --- | --- |
-| `data/NoteRules.json` | `release:cadenza-ii/asset-775987176:Cadenza-II/ReverseEngineering/data/NoteRules.json` | Verbatim | `afd808078db3c404` |
+| `data/NoteRules.json` | `release:cadenza-ii/asset-775987176:Cadenza-II/ReverseEngineering/data/NoteRules.json` | Adapted (metadata keys removed; rule body matches upstream `afd808078db3c404`) | `afd808078db3c404` |
 
 ### 3.2 `dango636/StellaSora-Tower-Research` (`Cadenza-II`) — Vendored Trainer & Simulator Runtime (38 files)
 
