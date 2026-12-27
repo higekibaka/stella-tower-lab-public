@@ -100,12 +100,12 @@ This repository bundles **63 minimal MIT-licensed upstream files** from the two 
 
 **Adaptation summary (53 verbatim, 10 adapted)**:
 - **1 metadata-stripping adaptation** under `data/`:
-  - `data/NoteRules.json`: removes non-runtime top-level build-host metadata keys (`"reviewed_pr"`, `"sources"`) at the upstream author's request; all remaining keys and rule data are kept unchanged from upstream `afd808078db3c404` (LF-normalized).
+  - `data/NoteRules.json`: removes non-runtime top-level build-host metadata keys (`"reviewed_pr"`, `"sources"`) at the upstream author's request; all remaining keys and rule data are kept unchanged from the original upstream file (pre-removal upstream SHA256 prefix `afd808078db3c404`).
 - **2 minimal path-resolution adaptations** under `stellalab/_vendor/stella/`:
   - `stellalab/_vendor/stella/note_rules.py`: resolves the default `NoteRules.json` path via `STELLA_NOTE_RULES_PATH` or repo-local `data/NoteRules.json` (instead of an external checkout path).
   - `stellalab/_vendor/stella/joint_current/contract.py`: resolves repo-local `data/NoteRules.json` and tolerates absent `Background/*.md` documentation files.
 - **7 host-integration adaptations** under `maa_dropin/host_overlay/` (baseline `MaaStellaSora` `git:e649527`): `value_model.py`, `shop.py`, `maa_hook.py`, `settlement_reader.py`, `potential_adapter.py`, `observation.py`, and `decision_log.py` wire `joint_engine` activation, `BUY_NOTE`, runtime configuration, observability fields, and post-run settlement advice into `MaaStellaSora`.
-- All remaining **53 files** are bundled verbatim from their upstream MIT sources.
+- All remaining **53 files** are bundled verbatim from their upstream MIT sources (unmodified except for Git LF line-ending normalization as noted above).
 
 ### 3.1 `dango636/StellaSora-Tower-Research` (`Cadenza-II`) — Static Rule Data (1 file)
 

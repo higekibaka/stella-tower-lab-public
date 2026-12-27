@@ -32,6 +32,8 @@ jobs:
         run: |
           python - <<'PY'
           from pathlib import Path
+          import json
+          import re
           import subprocess
           import sys
 
@@ -49,41 +51,102 @@ jobs:
           ).split(b"\x00")
           files = [f.decode("utf-8", errors="surrogateescape") for f in tracked if f]
 
-          # 3. Forbid tracked binaries / large weight / database artifacts
-          forbidden_exts = {".dll", ".so", ".dylib", ".pyd", ".npz", ".pt", ".sqlite3"}
+          # 3. Forbid tracked binaries / archives / large weight / database artifacts
+          #    and private collaboration path names/prefixes
+          forbidden_exts = {
+              ".dll", ".so", ".dylib", ".pyd", ".npz", ".pt", ".sqlite3",
+              ".zip", ".tar", ".gz", ".7z", ".tgz",
+          }
+          forbidden_path_tokens = (
+              "collab_sync",
+              "dango_sync",
+              "cn_live_35_settlements",
+              "world_settlement",
+          )
           for rel in files:
+              rel_norm = re.sub(r"[\\/]+", "/", rel).lower()
               ext = Path(rel).suffix.lower()
               if ext in forbidden_exts:
                   errors.append(f"Forbidden binary/artifact tracked in git: {rel}")
+              for tok in forbidden_path_tokens:
+                  if tok in rel_norm:
+                      errors.append(f"Forbidden private path token [{tok}] tracked in git: {rel}")
 
-          # 4. Scan text files for forbidden local paths / private identifiers
+          # 4. Scan text files for forbidden local paths / game-client install paths
           # Constructed dynamically so this workflow itself never embeds literal matches.
-          bs = chr(92)
-          forbidden_tokens = [
-              ("local-workspace-win", ("o:" + bs + "ai").lower()),
-              ("local-workspace-win-json", ("o:" + bs + bs + "ai").lower()),
-              ("local-workspace-posix", ("o:" + "/" + "ai").lower()),
-              ("local-maa-win", ("o:" + bs + "maa" + "stellasora").lower()),
-              ("local-maa-win-json", ("o:" + bs + bs + "maa" + "stellasora").lower()),
-              ("local-maa-posix", ("o:" + "/" + "maa" + "stellasora").lower()),
-              ("windows-users-win", ("c:" + bs + "users" + bs).lower()),
-              ("windows-users-win-json", ("c:" + bs + bs + "users" + bs + bs).lower()),
-              ("windows-users-posix", ("c:" + "/" + "users" + "/").lower()),
-              ("yostar-games-path", "yostar" + "games"),
-              ("local-user-id", "389" + "87"),
+          def normalize_separators(s: str) -> str:
+              return re.sub(r"[\\/]+", "/", s).lower()
+
+          def extract_json_strings(obj: object, out: list[str]) -> None:
+              if isinstance(obj, str):
+                  out.append(obj)
+              elif isinstance(obj, dict):
+                  for k, v in obj.items():
+                      if isinstance(k, str):
+                          out.append(k)
+                      extract_json_strings(v, out)
+              elif isinstance(obj, list):
+                  for item in obj:
+                      extract_json_strings(item, out)
+
+          forbidden_patterns = [
+              (
+                  "windows-users-dir",
+                  re.compile(r"(?<![a-z0-9])[a-z]:/" + "us" + r"ers/[^/\s\"'`]+"),
+              ),
+              (
+                  "local-workspace-dir",
+                  re.compile(
+                      r"(?<![a-z0-9])[a-z]:/(?:"
+                      + "a" + "i"
+                      + "|"
+                      + "maa" + "stellasora"
+                      + r")(?:/|[\s\"'`),;]|$)"
+                  ),
+              ),
+              (
+                  "game-client-install-path",
+                  re.compile(
+                      r"(?:[a-z]:/|/)(?:[^/\s\"'`]+/)*"
+                      + "yostar" + "games"
+                      + r"(?:/|[\s\"'`),;]|$)"
+                  ),
+              ),
+              (
+                  "game-persistent-store",
+                  re.compile(r"stellasora_(?:cn|jp)/" + "persistent" + "_store"),
+              ),
           ]
 
+          text_scanned = 0
+          binary_skipped = 0
           for rel in files:
               path = Path(rel)
               if not path.is_file():
                   continue
               raw = path.read_bytes()
-              if b"\x00" in raw[:8192]:
+              if raw.startswith((b"\xff\xfe", b"\xfe\xff")):
+                  text = raw.decode("utf-16", errors="ignore")
+              elif b"\x00" in raw[:8192]:
+                  binary_skipped += 1
                   continue
-              text_lower = raw.decode("utf-8", errors="ignore").lower()
-              for label, needle in forbidden_tokens:
-                  if needle in text_lower:
-                      errors.append(f"Forbidden token [{label}] found in tracked file: {rel}")
+              else:
+                  text = raw.decode("utf-8", errors="ignore")
+              text_scanned += 1
+
+              corpus_parts = [text]
+              if path.suffix.lower() == ".json":
+                  try:
+                      parsed = json.loads(text.lstrip("\ufeff"))
+                  except ValueError:
+                      parsed = None
+                  if parsed is not None:
+                      extract_json_strings(parsed, corpus_parts)
+
+              norm = normalize_separators("\n".join(corpus_parts))
+              for label, pat in forbidden_patterns:
+                  if pat.search(norm):
+                      errors.append(f"Forbidden pattern [{label}] found in tracked file: {rel}")
 
           if errors:
               print("Hygiene audit FAILED:")
@@ -91,7 +154,10 @@ jobs:
                   print(f"  - {err}")
               sys.exit(1)
 
-          print(f"Hygiene audit PASSED ({len(files)} tracked files checked).")
+          print(
+              f"Hygiene audit PASSED ({len(files)} tracked files: "
+              f"{text_scanned} text scanned, {binary_skipped} binary skipped)."
+          )
           PY
 
   build-and-test-win-x64:
