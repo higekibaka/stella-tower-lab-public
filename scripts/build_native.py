@@ -129,24 +129,16 @@ def _resolve_compiler(requested: str) -> str:
 
 
 def _run_in_msvc_env(commands: list[str], cwd: Path, vcvars: Path | None) -> subprocess.CompletedProcess[str]:
-    if vcvars is None:
-        # Already inside MSVC Developer Command Prompt (e.g. GitHub Actions ilammy/msvc-dev-cmd)
-        joined = " && ".join(commands)
-        return subprocess.run(
-            ["cmd.exe", "/c", joined],
-            cwd=str(cwd),
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-
+    # Always execute through a temp .cmd file so Python's list2cmdline never escapes inner quotes as \"
+    # (which cmd.exe does not strip when passed via `cmd.exe /c "..."`).
     with tempfile.NamedTemporaryFile(
         mode="w", suffix=".cmd", prefix="_stella_msvc_", dir=str(cwd), delete=False, encoding="utf-8"
     ) as tf:
         bat_path = Path(tf.name)
         tf.write("@echo off\r\n")
-        tf.write(f'call "{vcvars}" >nul\r\n')
-        tf.write("if errorlevel 1 exit /b %errorlevel%\r\n")
+        if vcvars is not None:
+            tf.write(f'call "{vcvars}" >nul\r\n')
+            tf.write("if errorlevel 1 exit /b %errorlevel%\r\n")
         for cmd in commands:
             tf.write(f"{cmd}\r\n")
             tf.write("if errorlevel 1 exit /b %errorlevel%\r\n")
